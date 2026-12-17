@@ -2,144 +2,117 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>متابعة توزيع تقويم 2027</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f6f4a" />
+  <title>دفتر توزيع التقويم 2027</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%231f6f4a'/%3E%3Crect x='26' y='32' width='76' height='70' rx='10' fill='%23fff'/%3E%3Crect x='26' y='32' width='76' height='20' rx='10' fill='%23f2b84b'/%3E%3Ctext x='64' y='92' font-size='34' font-family='Arial' font-weight='700' text-anchor='middle' fill='%231f6f4a'%3E27%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
-  <header class="topbar">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 19h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-del" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2m-7 0 1 12h8l1-12"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-10.5a6 6 0 0 1 12 0C18 15.5 12 21 12 21z"/><circle cx="12" cy="10.5" r="2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5v-6h14v6h-2M8 14h8v6H8z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 18 9 6l5 12M6 14h6M15 18l2.5-6 2.5 6"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="top">
     <div class="brand">
-      <div class="logo">27</div>
-      <div>
-        <h1>دفتر توزيع تقويم 2027م</h1>
-        <p id="orgName"></p>
-      </div>
+      <span class="logo"><svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" fill="#1f6f4a"/><rect x="26" y="32" width="76" height="70" rx="10" fill="#fff"/><rect x="26" y="32" width="76" height="20" rx="10" fill="#f2b84b"/><rect x="26" y="44" width="76" height="8" fill="#f2b84b"/><g fill="#1f6f4a"><rect x="42" y="24" width="8" height="18" rx="4"/><rect x="78" y="24" width="8" height="18" rx="4"/></g><text x="64" y="91" font-size="32" font-family="Readex Pro,Arial" font-weight="700" text-anchor="middle" fill="#1f6f4a">27</text></svg></span>
+      <div class="bt"><h1><span class="dsk-word">دفتر </span>توزيع التقويم <span class="num">2027</span></h1><small id="orgName"></small></div>
     </div>
-    <div class="top-actions">
-      <span id="connBadge" class="badge-conn">...</span>
-      <button class="btn ghost" id="btnPrint" title="طباعة">🖨️ طباعة</button>
-      <button class="btn ghost" id="btnExport">⬇️ تصدير Excel</button>
-      <button class="btn primary" id="btnAdd">＋ إضافة جهة</button>
+    <div class="spacer"></div>
+    <span class="conn" id="conn" title=""></span>
+    <div class="seg" role="group" aria-label="طريقة العرض" id="mode">
+      <button type="button" data-m="flat" aria-pressed="true">قائمة<span class="dsk-word"> واحدة</span></button>
+      <button type="button" data-m="grouped" aria-pressed="false"><span class="dsk-word">حسب </span>الموقع</button>
+    </div>
+    <div class="seg fsz top-fsz" role="group" aria-label="حجم الخط">
+      <button type="button" data-fs="-1" title="تصغير الخط" aria-label="تصغير الخط">أ<sup>−</sup></button>
+      <button type="button" data-fs="1" title="تكبير الخط" aria-label="تكبير الخط">أ<sup>+</sup></button>
+    </div>
+    <div class="menu-w">
+      <button class="btn" id="more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="المزيد" title="المزيد"><svg class="i"><use href="#i-more"/></svg></button>
+      <div class="menu" id="menu" role="menu" hidden>
+        <div class="mrow"><span><svg class="i"><use href="#i-text"/></svg> حجم الخط</span>
+          <div class="seg fsz" role="group" aria-label="حجم الخط"><button type="button" data-fs="-1" aria-label="تصغير الخط">أ<sup>−</sup></button><button type="button" data-fs="1" aria-label="تكبير الخط">أ<sup>+</sup></button></div></div>
+        <hr>
+        <button type="button" role="menuitem" id="export"><svg class="i"><use href="#i-down"/></svg>تصدير إلى Excel</button>
+        <button type="button" role="menuitem" id="import-open"><svg class="i"><use href="#i-up"/></svg>استيراد جهات من ملف Excel</button>
+        <button type="button" role="menuitem" id="print"><svg class="i"><use href="#i-print"/></svg>طباعة الورقة الحالية</button>
+      </div>
     </div>
   </header>
 
-  <main class="container">
-    <!-- بطاقات الملخص -->
-    <section class="cards" id="cards"></section>
+  <div class="alerts" id="alerts" aria-live="polite"></div>
+  <section class="sum" id="sum" aria-live="polite"></section>
+  <main class="sheet" id="sheet"></main>
+  <nav class="tabs" id="tabs" aria-label="الأوراق"></nav>
+</div>
 
-    <!-- الإحصائيات حسب الفئة -->
-    <section class="panel stats-panel">
-      <div class="panel-head">
-        <h2>الإحصائيات حسب الفئة</h2>
-        <div class="progress-legend" id="statusLegend"></div>
-      </div>
-      <div class="status-bar" id="statusBar"></div>
-      <div class="table-wrap">
-        <table class="stats-table" id="statsTable"></table>
-      </div>
-    </section>
+<button class="fab" id="fab" type="button" aria-label="إضافة جهة" title="إضافة جهة"><svg class="i"><use href="#i-plus"/></svg></button>
 
-    <!-- التبويبات -->
-    <nav class="tabs" id="tabs">
-      <button data-tab="all" class="active">الكل <span></span></button>
-      <button data-tab="حكومي">حكومي <span></span></button>
-      <button data-tab="خاص">خاص <span></span></button>
-      <button data-tab="أفراد">الموظفون والأفراد <span></span></button>
-      <button data-tab="log">سجل العمليات</button>
-    </nav>
-
-    <section class="panel" id="listPanel">
-      <div class="toolbar">
-        <input type="search" id="q" placeholder="🔍 ابحث باسم الجهة أو الموقع أو المستلم..." />
-        <select id="fStatus"><option value="">كل الحالات</option></select>
-        <select id="fLocation"><option value="">كل المواقع</option></select>
-        <select id="fType"><option value="">كل الأنواع</option></select>
+<!-- نافذة تفاصيل / إضافة جهة -->
+<div class="mback" id="m-edit" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ed-title">
+    <div class="mh"><h2 id="ed-title">إضافة جهة</h2><button class="ico" type="button" data-close aria-label="إغلاق">✕</button></div>
+    <form id="ed-form" novalidate>
+      <label class="field"><span>اسم الجهة أو المستفيد *</span><input name="name" required autocomplete="off"></label>
+      <div class="row2">
+        <label class="field"><span>الفئة</span><select name="category"><option>حكومي</option><option>خاص</option><option>أفراد</option></select></label>
+        <label class="field"><span>النوع</span><input name="type" list="dl-type" autocomplete="off"></label>
       </div>
-      <div class="table-wrap">
-        <table class="data-table" id="dataTable">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>اسم الجهة أو المستفيد</th>
-              <th>النوع</th>
-              <th>الموقع</th>
-              <th>الكمية</th>
-              <th>المسلَّم</th>
-              <th>حالة التسليم</th>
-              <th>المستلم / التاريخ</th>
-              <th class="no-print"></th>
-            </tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-        <div class="empty" id="empty" hidden>لا توجد نتائج مطابقة</div>
+      <div class="row2">
+        <label class="field"><span>الكمية المخططة</span><input name="quantity" type="number" min="0" inputmode="numeric"></label>
+        <label class="field"><span>الكمية المسلَّمة</span><input name="delivered_qty" type="number" min="0" inputmode="numeric"></label>
       </div>
-    </section>
-
-    <section class="panel" id="logPanel" hidden>
-      <div class="panel-head"><h2>سجل العمليات</h2><small>آخر 300 عملية</small></div>
-      <ul class="log" id="logList"></ul>
-    </section>
-  </main>
-
-  <!-- نافذة الإضافة والتعديل -->
-  <dialog id="dlg">
-    <form id="frm" method="dialog">
-      <h3 id="dlgTitle">إضافة جهة</h3>
-      <div class="grid">
-        <label class="full">اسم الجهة أو المستفيد *
-          <input name="name" required />
-        </label>
-        <label>الفئة *
-          <select name="category" required>
-            <option>حكومي</option><option>خاص</option><option>أفراد</option>
-          </select>
-        </label>
-        <label>النوع
-          <input name="type" list="typeList" placeholder="مثال: حكومي، غير ربحي، موظف" />
-          <datalist id="typeList"></datalist>
-        </label>
-        <label>الكمية المخططة
-          <input name="quantity" type="number" min="0" value="0" />
-        </label>
-        <label>الكمية المسلَّمة
-          <input name="delivered_qty" type="number" min="0" value="0" />
-        </label>
-        <label>حالة التسليم
-          <select name="status" id="frmStatus"></select>
-        </label>
-        <label>تاريخ التسليم
-          <input name="delivered_at" type="date" />
-        </label>
-        <label>الموقع
-          <input name="location" list="locList" placeholder="مثال: أبها" />
-          <datalist id="locList"></datalist>
-        </label>
-        <label>اسم المستلم
-          <input name="receiver" placeholder="من استلم التقاويم" />
-        </label>
-        <label class="full">ملاحظات
-          <textarea name="notes" rows="2"></textarea>
-        </label>
+      <div class="field"><span>حالة التسليم</span><div class="seg stseg" id="ed-status" role="group"></div></div>
+      <div class="row2">
+        <label class="field"><span>الموقع</span><input name="location" list="dl-loc" autocomplete="off"></label>
+        <label class="field"><span>تاريخ التسليم</span><input name="delivered_at" type="date"></label>
       </div>
-      <div class="dlg-actions">
-        <button type="button" class="btn danger" id="btnDelete">حذف</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn ghost" id="btnCancel">إلغاء</button>
-        <button type="submit" class="btn primary">حفظ</button>
+      <label class="field"><span>اسم المستلم</span><input name="receiver" autocomplete="off"></label>
+      <label class="field"><span>ملاحظات</span><input name="notes" autocomplete="off"></label>
+      <p class="err" id="ed-err"></p>
+      <div class="foot">
+        <button class="btn primary" type="submit">حفظ</button>
+        <a class="btn" id="ed-map" target="_blank" rel="noopener"><svg class="i"><use href="#i-pin"/></svg>الخريطة</a>
+        <button class="btn danger" type="button" id="ed-del"><svg class="i"><use href="#i-del"/></svg>حذف</button>
       </div>
     </form>
-  </dialog>
+  </div>
+</div>
 
-  <div id="toast" class="toast"></div>
+<!-- نافذة الاستيراد -->
+<div class="mback" id="m-import" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="imp-title">
+    <div class="mh"><h2 id="imp-title">استيراد من ملف Excel</h2><button class="ico" type="button" data-close aria-label="إغلاق">✕</button></div>
+    <label class="drop" for="imp-file"><strong>اختر ملف Excel</strong><span>يقرأ أوراق «حكومي» و«خاص» و«الموظفون والأفراد» بنفس أعمدة ملف الخطة. الجهات الموجودة مسبقاً بنفس الاسم تُتجاهل.</span></label>
+    <input type="file" id="imp-file" accept=".xlsx,.xls" hidden>
+    <p class="muted" id="imp-msg"></p>
+  </div>
+</div>
 
-  <script src="config.js"></script>
-  <script src="seed.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js"></script>
+<datalist id="dl-loc"></datalist>
+<datalist id="dl-type"></datalist>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script src="seed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<script src="app.js"></script>
 </body>
 </html>

@@ -1,19 +1,28 @@
 /* =========================================================
-   دفتر توزيع تقويم 2027 — منطق التطبيق
+   دفتر توزيع التقويم 2027 — منطق التطبيق
    ========================================================= */
 (() => {
   "use strict";
 
   const CFG = window.APP_CONFIG || {};
   const STATUSES = ["بانتظار التسليم", "تم التسليم جزئيًا", "تم التسليم", "مؤجل"];
-  const STATUS_COLORS = {
-    "بانتظار التسليم": "var(--s-wait)",
-    "تم التسليم جزئيًا": "var(--s-part)",
-    "تم التسليم": "var(--s-done)",
-    "مؤجل": "var(--s-late)",
-  };
-  const CATEGORIES = ["حكومي", "خاص", "أفراد"];
+  const ST_SHORT = { "بانتظار التسليم": "بانتظار", "تم التسليم جزئيًا": "جزئي", "تم التسليم": "مُسلَّم", "مؤجل": "مؤجل" };
+  const ST_CLASS = { "تم التسليم": "done", "تم التسليم جزئيًا": "part", "مؤجل": "late" };
+  const ST_COLOR = { "بانتظار التسليم": "var(--grid)", "تم التسليم جزئيًا": "var(--warn)", "تم التسليم": "var(--in)", "مؤجل": "var(--out)" };
+  const CATS = ["حكومي", "خاص", "أفراد"];
+  const TABS = [
+    { id: "all", label: "الكل" },
+    { id: "حكومي", label: "حكومي" },
+    { id: "خاص", label: "خاص" },
+    { id: "أفراد", label: "الموظفون والأفراد" },
+    { sep: true },
+    { id: "stats", label: "الإحصائيات" },
+    { id: "log", label: "السجل" },
+  ];
+  const SCALES = ["xs", "s", "m", "l", "xl"];
   const FIELDS = ["category", "name", "type", "quantity", "delivered_qty", "status", "location", "receiver", "delivered_at", "notes"];
+  const SPECIAL = { noqty: "بدون كمية", locchk: "موقع يحتاج تأكيد" };
+  const NUMF = new Set(["quantity", "delivered_qty"]);
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -21,10 +30,22 @@
   const num = (v) => Math.max(0, parseInt(v, 10) || 0);
   const fmt = (n) => Number(n || 0).toLocaleString("ar-SA");
   const today = () => new Date().toISOString().slice(0, 10);
-  const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("ar-SA-u-ca-gregory", { day: "numeric", month: "short" }) : "");
-  const fmtDateTime = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtDT = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const sum = (list, f) => list.reduce((s, r) => s + num(r[f]), 0);
+  const isDone = (r) => r.status === "تم التسليم";
+  const locNeedsCheck = (r) => /للتأكيد|ابحث/.test(r.location || "");
+  const cleanLoc = (l) => (l || "").replace(/\(.*?\)/g, "").replace(/ابحث في الخريطة/g, "").replace(/\s*[–-]\s*$/, "").replace(/^\s*[–-]\s*/, "").trim();
+  const mapUrl = (r) => "https://www.google.com/maps/search/" + encodeURIComponent(`${r.name} ${cleanLoc(r.location) || "عسير"}`);
+  const pick = (r, keys) => Object.fromEntries(keys.map((k) => [k, r[k] ?? null]));
+  const isMobile = () => matchMedia("(max-width:900px)").matches;
+  const pref = {
+    get: (k, d) => { try { return JSON.parse(localStorage.getItem("taq27_" + k)) ?? d; } catch { return d; } },
+    set: (k, v) => localStorage.setItem("taq27_" + k, JSON.stringify(v)),
+  };
 
   /* ---------------- طبقة البيانات ---------------- */
+  // وضع تجريبي: الحفظ في المتصفح
   function makeLocalStore() {
     const K_R = "taq2027_recipients", K_A = "taq2027_activity";
     const read = (k) => JSON.parse(localStorage.getItem(k) || "null");
@@ -41,7 +62,7 @@
       async list() { return read(K_R); },
       async insert(row) {
         const all = read(K_R); const now = new Date().toISOString();
-        const rec = { ...row, id: all.reduce((m, r) => Math.max(m, r.id), 0) + 1, created_at: now, updated_at: now };
+        const rec = { delivered_qty: 0, receiver: "", delivered_at: null, notes: "", ...row, id: all.reduce((m, r) => Math.max(m, r.id), 0) + 1, created_at: now, updated_at: now };
         all.push(rec); write(K_R, all); return rec;
       },
       async update(id, patch) {
@@ -51,20 +72,16 @@
       async remove(id) { write(K_R, read(K_R).filter((r) => r.id !== id)); },
       async listLog() { return read(K_A) || []; },
       async log(entry) {
-        const all = read(K_A) || []; all.unshift({ ...entry, id: Date.now(), created_at: new Date().toISOString() });
+        const all = read(K_A) || []; all.unshift({ ...entry, id: Date.now() + Math.random(), created_at: new Date().toISOString() });
         write(K_A, all.slice(0, 300));
       },
       subscribe() {},
     };
   }
 
-  // التخزين في قاعدة بيانات Vercel عبر /api
+  // الحفظ في قاعدة بيانات Vercel عبر /api
   async function api(path, opts = {}) {
-    const res = await fetch(path, {
-      ...opts,
-      headers: { "Content-Type": "application/json" },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
+    const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json" }, body: opts.body ? JSON.stringify(opts.body) : undefined });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(data.message || "تعذّر الاتصال بالخادم"); e.status = res.status; e.code = data.error; throw e; }
     return data;
@@ -80,182 +97,309 @@
       async log(entry) { try { await api("/api/activity", { method: "POST", body: entry }); } catch (e) { console.warn(e); } },
       // تحديث تلقائي كل 15 ثانية لتظهر تعديلات الأجهزة الأخرى
       subscribe(cb) {
-        setInterval(() => {
-          if (document.visibilityState === "visible" && !document.querySelector("dialog[open]") &&
-              !document.activeElement?.matches?.("input,select,textarea")) cb();
-        }, 15000);
-        document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && cb());
+        const idle = () => document.visibilityState === "visible" && !$(".mback:not([hidden])") && !document.activeElement?.matches?.("input,select,textarea");
+        setInterval(() => idle() && cb(), 15000);
+        document.addEventListener("visibilitychange", () => idle() && cb());
       },
     };
   }
-
-  // يحدد مكان الحفظ: قاعدة البيانات إن كانت متاحة، وإلا المتصفح (وضع تجريبي)
   async function pickStore() {
     try {
-      const store = makeApiStore();
-      const rows = await store.list();
-      if (Array.isArray(rows)) return store;
+      const s = makeApiStore();
+      if (Array.isArray(await s.list())) return s;
     } catch (e) {
-      if (e.status && e.status !== 404 && e.code !== "no-database") {
-        toast("تعذّر الاتصال بقاعدة البيانات: " + e.message, true);
-      }
+      if (e.status && e.status !== 404 && e.code !== "no-database") toast("تعذّر الاتصال بقاعدة البيانات: " + e.message, { err: true });
     }
     return makeLocalStore();
   }
-
   let DB;
 
   /* ---------------- الحالة ---------------- */
-  const state = { rows: [], log: [], tab: "all", editingId: null };
+  const state = {
+    rows: [], log: [],
+    tab: pref.get("tab", "all"),
+    mode: pref.get("mode", "flat"),
+    q: "", fStatus: "", fLoc: "",
+    sort: { key: "", dir: 1 },
+    closed: new Set(),
+    editingId: null, edStatus: STATUSES[0],
+  };
+  if (!TABS.some((t) => t.id === state.tab)) state.tab = "all";
+  const isSheetTab = () => ["all", ...CATS].includes(state.tab);
 
-  /* ---------------- واجهة: أدوات عامة ---------------- */
+  /* ---------------- أدوات الواجهة ---------------- */
   let toastT;
-  function toast(msg, err = false) {
+  function toast(msg, { err = false, undo = null } = {}) {
     const el = $("#toast");
-    el.textContent = msg; el.className = "toast show" + (err ? " err" : "");
-    clearTimeout(toastT); toastT = setTimeout(() => (el.className = "toast"), 2600);
+    el.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button type="button">تراجع</button>' : ""}`;
+    el.className = "toast show" + (err ? " err" : "") + (undo ? " act" : "");
+    if (undo) $("button", el).onclick = () => { el.className = "toast"; undo(); };
+    clearTimeout(toastT); toastT = setTimeout(() => (el.className = "toast"), undo ? 6000 : 2600);
   }
-  function fail(e) { console.error(e); toast("تعذّر الحفظ: " + (e.message || e), true); }
+  const fail = (e) => { console.error(e); toast("تعذّر الحفظ: " + (e.message || e), { err: true }); };
 
-  /* ---------------- الملخص والإحصائيات ---------------- */
-  function renderSummary() {
-    const rows = state.rows;
-    const totalQty = rows.reduce((s, r) => s + num(r.quantity), 0);
-    const delivQty = rows.reduce((s, r) => s + num(r.delivered_qty), 0);
-    const done = rows.filter((r) => r.status === "تم التسليم").length;
-    const pct = rows.length ? Math.round((done / rows.length) * 100) : 0;
-    const waiting = rows.filter((r) => r.status === "بانتظار التسليم").length;
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const box = document.createElement("div"); box.className = "confetti";
+    const colors = ["#1f6f4a", "#f2b84b", "#8fd3b0", "#f0806b", "#2f47b8"];
+    for (let i = 0; i < 70; i++) {
+      const c = document.createElement("i");
+      c.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % 5]};--dx:${(Math.random() - .5) * 200}px;--rot:${Math.random() * 720}deg;animation-delay:${Math.random() * .3}s`;
+      box.appendChild(c);
+    }
+    document.body.appendChild(box); setTimeout(() => box.remove(), 2200);
+  }
 
-    $("#cards").innerHTML = `
-      <div class="card accent">
-        <div class="lbl">نسبة الإنجاز</div>
-        <div class="val">${fmt(pct)}٪</div>
-        <div class="sub">${fmt(done)} من ${fmt(rows.length)} جهة استلمت</div>
-        <div class="meter"><i style="width:${pct}%"></i></div>
-      </div>
-      <div class="card"><div class="lbl">إجمالي الجهات</div><div class="val">${fmt(rows.length)}</div>
-        <div class="sub">${CATEGORIES.map((c) => `${c}: ${fmt(rows.filter((r) => r.category === c).length)}`).join(" · ")}</div></div>
-      <div class="card"><div class="lbl">الكمية المخططة</div><div class="val">${fmt(totalQty)}</div><div class="sub">نسخة تقويم</div></div>
-      <div class="card"><div class="lbl">الكمية المسلَّمة</div><div class="val">${fmt(delivQty)}</div>
-        <div class="sub">المتبقي: ${fmt(Math.max(0, totalQty - delivQty))} نسخة</div></div>
-      <div class="card"><div class="lbl">بانتظار التسليم</div><div class="val">${fmt(waiting)}</div><div class="sub">جهة لم تُسلَّم بعد</div></div>`;
+  const scopeRows = () => (CATS.includes(state.tab) ? state.rows.filter((r) => r.category === state.tab) : state.rows);
 
-    // شريط الحالات
-    $("#statusBar").innerHTML = STATUSES.map((s) => {
-      const c = rows.filter((r) => r.status === s).length;
-      return `<i title="${s}: ${c}" style="width:${rows.length ? (c / rows.length) * 100 : 0}%;background:${STATUS_COLORS[s]}"></i>`;
+  /* ---------------- التنبيهات ---------------- */
+  function renderAlerts() {
+    const rows = state.rows, chips = [];
+    const late = rows.filter((r) => r.status === "مؤجل").length;
+    const noq = rows.filter((r) => !num(r.quantity)).length;
+    const chk = rows.filter((r) => locNeedsCheck(r) && !isDone(r)).length;
+    if (rows.length && rows.every(isDone)) chips.push(`<span class="chip good">🎉 <b>اكتمل التوزيع</b> على كل الجهات</span>`);
+    if (late) chips.push(`<button class="chip over" type="button" data-f="مؤجل"><b>${fmt(late)}</b> جهة مؤجلة</button>`);
+    if (noq) chips.push(`<button class="chip near" type="button" data-f="noqty"><b>${fmt(noq)}</b> جهة لم تُحدَّد كميتها</button>`);
+    if (chk) chips.push(`<button class="chip near" type="button" data-f="locchk"><b>${fmt(chk)}</b> موقع يحتاج تأكيد</button>`);
+    $("#alerts").innerHTML = chips.join("");
+  }
+  $("#alerts").addEventListener("click", (e) => {
+    const c = e.target.closest("[data-f]"); if (!c) return;
+    if (!isSheetTab()) { state.tab = "all"; pref.set("tab", "all"); }
+    state.fStatus = c.dataset.f; state.q = ""; state.fLoc = "";
+    renderAll(true);
+  });
+
+  /* ---------------- بطاقات الملخص ---------------- */
+  const prevCards = {};
+  function renderSum() {
+    const rows = scopeRows();
+    const done = rows.filter(isDone).length;
+    const part = rows.filter((r) => r.status === "تم التسليم جزئيًا").length;
+    const late = rows.filter((r) => r.status === "مؤجل").length;
+    const q = sum(rows, "quantity"), d = sum(rows, "delivered_qty");
+    const p = pct(done, rows.length), pq = pct(d, q);
+    const scopeName = CATS.includes(state.tab) ? TABS.find((t) => t.id === state.tab).label : "كل الجهات";
+    const cards = [
+      ["p", "نسبة الإنجاز", `${fmt(p)}٪`, `<div class="prog"><i style="width:${p}%"></i></div>`, scopeName],
+      ["d", "الجهات المستلمة", `${fmt(done)} <small>/ ${fmt(rows.length)}</small>`, "", `جزئي ${fmt(part)} · مؤجل ${fmt(late)}`],
+      ["q", "النسخ المسلَّمة", `${fmt(d)} <small>/ ${fmt(q)}</small>`, `<div class="prog"><i style="width:${pq}%;background:var(--accent)"></i></div>`, `${fmt(pq)}٪ من الكمية`],
+      ["r", "المتبقي", `${fmt(rows.length - done)} <small>جهة</small>`, "", `${fmt(Math.max(0, q - d))} نسخة لم تُسلَّم`],
+    ];
+    $("#sum").innerHTML = cards.map(([k, l, v, extra, s]) => {
+      const bump = prevCards[k] !== undefined && prevCards[k] !== v ? " bump" : "";
+      prevCards[k] = v;
+      return `<div class="card"><div class="l">${l}</div><div class="v${bump}">${v}</div>${extra}<div class="s">${esc(s)}</div></div>`;
     }).join("");
-    $("#statusLegend").innerHTML = STATUSES.map((s) =>
-      `<span><span class="dot" style="background:${STATUS_COLORS[s]}"></span>${s}: <b>${fmt(rows.filter((r) => r.status === s).length)}</b></span>`).join("");
-
-    // جدول الفئات (مثل ورقة الإحصائيات في ملف Excel)
-    const line = (label, list, cls = "") => {
-      const q = list.reduce((s, r) => s + num(r.quantity), 0);
-      const d = list.reduce((s, r) => s + num(r.delivered_qty), 0);
-      const dn = list.filter((r) => r.status === "تم التسليم").length;
-      return `<tr class="${cls}"><td>${label}</td><td>${fmt(list.length)}</td><td>${fmt(q)}</td><td>${fmt(d)}</td>
-        <td>${fmt(Math.max(0, q - d))}</td><td>${fmt(dn)}</td><td>${list.length ? fmt(Math.round((dn / list.length) * 100)) : 0}٪</td></tr>`;
-    };
-    $("#statsTable").innerHTML = `<thead><tr><th>الفئة</th><th>عدد الجهات</th><th>الكمية</th><th>المسلَّم</th><th>المتبقي</th><th>تم التسليم</th><th>الإنجاز</th></tr></thead>
-      <tbody>${CATEGORIES.map((c) => line(c, rows.filter((r) => r.category === c))).join("")}
-      ${line("الإجمالي العام", rows, "total")}</tbody>`;
-
-    // عدادات التبويبات
-    $$("#tabs button").forEach((b) => {
-      const t = b.dataset.tab; const sp = $("span", b); if (!sp) return;
-      sp.textContent = fmt(t === "all" ? rows.length : rows.filter((r) => r.category === t).length);
-    });
   }
 
-  /* ---------------- الفلاتر ---------------- */
-  function fillFilters() {
-    const keep = (sel, values, first) => {
-      const cur = sel.value;
-      sel.innerHTML = `<option value="">${first}</option>` + values.map((v) => `<option>${esc(v)}</option>`).join("");
-      if (values.includes(cur)) sel.value = cur;
-    };
-    const uniq = (f) => [...new Set(state.rows.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
-    keep($("#fStatus"), STATUSES, "كل الحالات");
-    keep($("#fLocation"), uniq((r) => (r.location || "").trim()), "كل المواقع");
-    keep($("#fType"), uniq((r) => (r.type || "").trim()), "كل الأنواع");
-    $("#locList").innerHTML = uniq((r) => r.location).map((v) => `<option value="${esc(v)}">`).join("");
-    $("#typeList").innerHTML = uniq((r) => r.type).map((v) => `<option value="${esc(v)}">`).join("");
+  /* ---------------- التبويبات ---------------- */
+  function renderTabs() {
+    $("#tabs").innerHTML = TABS.map((t) => {
+      if (t.sep) return '<span class="sep"></span>';
+      const list = t.id === "all" ? state.rows : CATS.includes(t.id) ? state.rows.filter((r) => r.category === t.id) : null;
+      const cnt = list ? `<span class="cnt num">${fmt(list.filter(isDone).length)}/${fmt(list.length)}</span>` : "";
+      const dot = list && list.some((r) => r.status === "مؤجل") ? '<span class="dotl"></span>' : "";
+      return `<button type="button" data-tab="${t.id}" ${t.id === state.tab ? 'aria-current="page"' : ""}>${dot}${t.label}${cnt}</button>`;
+    }).join("");
+  }
+  function setTab(id) {
+    state.tab = id; pref.set("tab", id);
+    state.q = ""; state.fStatus = ""; state.fLoc = "";
+    renderAll(true);
+  }
+  $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); });
+
+  /* ---------------- الورقة ---------------- */
+  function renderSheet(anim = false) {
+    const sh = $("#sheet");
+    $("#fab").hidden = !isSheetTab();
+    if (state.tab === "stats") sh.innerHTML = statsHTML();
+    else if (state.tab === "log") sh.innerHTML = logHTML();
+    else {
+      const locs = [...new Set(scopeRows().map((r) => cleanLoc(r.location)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+      sh.innerHTML = `
+        <div class="stick"><div class="fbar">
+          <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="بحث بالاسم أو الموقع أو المستلم…" value="${esc(state.q)}"></label>
+          <select id="fStatus" aria-label="الحالة"><option value="">كل الحالات</option>
+            ${STATUSES.map((s) => `<option ${s === state.fStatus ? "selected" : ""}>${s}</option>`).join("")}
+            ${Object.entries(SPECIAL).map(([k, v]) => `<option value="${k}" ${k === state.fStatus ? "selected" : ""}>${v}</option>`).join("")}
+          </select>
+          <select id="fLoc" aria-label="الموقع"><option value="">كل المواقع</option>${locs.map((l) => `<option ${l === state.fLoc ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+          <span class="fcount" id="fcount"></span>
+        </div></div>
+        <div id="list"></div>
+        <div class="legend">
+          <span><i style="background:var(--done)"></i>تم التسليم</span>
+          <span><i style="background:var(--part)"></i>تسليم جزئي</span>
+          <span><i style="background:var(--late)"></i>مؤجل</span>
+          <span><i style="background:var(--paper)"></i>بانتظار التسليم</span>
+          <span>⚠︎ الموقع يحتاج تأكيد</span>
+        </div>`;
+      renderList();
+    }
+    if (anim) { sh.classList.remove("tabin"); void sh.offsetWidth; sh.classList.add("tabin"); sh.scrollTop = 0; }
   }
 
   function filtered() {
-    const q = $("#q").value.trim().toLowerCase();
-    const st = $("#fStatus").value, loc = $("#fLocation").value, ty = $("#fType").value;
-    return state.rows.filter((r) =>
-      (state.tab === "all" || r.category === state.tab) &&
-      (!st || r.status === st) &&
-      (!loc || (r.location || "").trim() === loc) &&
-      (!ty || (r.type || "").trim() === ty) &&
+    const q = state.q.trim().toLowerCase();
+    let list = scopeRows().filter((r) =>
+      (!state.fStatus ||
+        (state.fStatus === "noqty" ? !num(r.quantity) : state.fStatus === "locchk" ? locNeedsCheck(r) : r.status === state.fStatus)) &&
+      (!state.fLoc || cleanLoc(r.location) === state.fLoc) &&
       (!q || [r.name, r.location, r.receiver, r.notes, r.type].join(" ").toLowerCase().includes(q)));
+    const { key, dir } = state.sort;
+    if (key) {
+      list = [...list].sort((a, b) => {
+        if (NUMF.has(key)) return (num(a[key]) - num(b[key])) * dir;
+        if (key === "status") return (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir;
+        return String(a[key] || "").localeCompare(String(b[key] || ""), "ar") * dir;
+      });
+    }
+    return list;
   }
 
-  /* ---------------- الجدول ---------------- */
-  function mapUrl(r) {
-    const loc = (r.location || "").replace(/\(.*?\)|ابحث في الخريطة|–/g, " ").trim();
-    return "https://www.google.com/maps/search/" + encodeURIComponent(`${r.name} ${loc || "عسير"}`);
-  }
+  function renderList() {
+    const box = $("#list"); if (!box) return;
+    // حفظ مكان المؤشر لإعادته بعد التحديث
+    const ae = document.activeElement;
+    const keep = ae?.dataset?.f && ae.closest("tr[data-id]") ? { id: ae.closest("tr").dataset.id, f: ae.dataset.f } : null;
 
-  function renderRows() {
     const list = filtered();
-    $("#empty").hidden = list.length > 0;
-    $("#rows").innerHTML = list.map((r, i) => {
-      const uncertain = /للتأكيد|ابحث/.test(r.location || "");
-      return `<tr data-id="${r.id}">
-        <td class="idx">${fmt(i + 1)}</td>
-        <td class="name">${esc(r.name)}${r.notes ? `<span class="note">📝 ${esc(r.notes)}</span>` : ""}</td>
-        <td data-l="النوع"><span class="type-tag">${esc(r.type || r.category)}</span></td>
-        <td data-l="الموقع"><a class="map-link" href="${mapUrl(r)}" target="_blank" rel="noopener" title="فتح في خرائط Google">📍 ${esc(r.location || "—")}</a>
-          ${uncertain ? '<span class="uncertain" title="الموقع يحتاج تأكيد">⚠︎</span>' : ""}</td>
-        <td data-l="الكمية"><input class="qty" type="number" min="0" data-f="quantity" value="${num(r.quantity)}" aria-label="الكمية" /></td>
-        <td data-l="المسلَّم"><input class="qty" type="number" min="0" data-f="delivered_qty" value="${num(r.delivered_qty)}" aria-label="المسلَّم" /></td>
-        <td data-l="الحالة"><select class="st" data-s="${esc(r.status)}" aria-label="حالة التسليم">
-          ${STATUSES.map((s) => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
-        <td data-l="المستلم" class="meta">${esc(r.receiver || "")}${r.receiver && r.delivered_at ? "<br>" : ""}${fmtDate(r.delivered_at)}</td>
-        <td class="no-print"><button class="icon-btn" data-act="edit" title="تعديل">✏️</button></td>
-      </tr>`;
-    }).join("");
-  }
-
-  function renderLog() {
-    $("#logList").innerHTML = state.log.length
-      ? state.log.map((l) => `<li><time>${fmtDateTime(l.created_at)}</time><span><span class="act">${esc(l.action)}</span> — ${esc(l.recipient)}
-          ${l.details ? `<span class="meta"> (${esc(l.details)})</span>` : ""}</span></li>`).join("")
-      : '<li class="empty">لا توجد عمليات بعد</li>';
-  }
-
-  function render() {
-    renderSummary(); fillFilters();
-    const isLog = state.tab === "log";
-    $("#listPanel").hidden = isLog; $("#logPanel").hidden = !isLog;
-    isLog ? renderLog() : renderRows();
-  }
-
-  async function reload() {
-    try {
-      [state.rows, state.log] = await Promise.all([DB.list(), DB.listLog()]);
-      render();
-    } catch (e) {
-      console.error(e);
-      toast("تعذّر تحميل البيانات: " + (e.message || e), true);
+    $("#fcount").textContent = `${fmt(list.length)} جهة`;
+    if (!list.length) {
+      box.innerHTML = `<div class="empty">لا توجد جهات مطابقة${state.q || state.fStatus || state.fLoc ? ' <button class="btn sm" type="button" id="clearf">مسح البحث</button>' : ""}</div>`;
+      return;
+    }
+    if (state.mode === "grouped") {
+      const groups = new Map();
+      for (const r of list) {
+        const k = cleanLoc(r.location) || "بدون موقع";
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(r);
+      }
+      box.innerHTML = [...groups.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => {
+        const done = rs.filter(isDone).length, left = rs.length - done;
+        return `<section class="blk ${state.closed.has(k) ? "closed" : ""}" data-g="${esc(k)}">
+          <h2><button class="fold" type="button" aria-label="طي"><svg class="i"><use href="#i-chev"/></svg></button>
+            <span class="dot" style="background:${done === rs.length ? "var(--in)" : "var(--accent)"}"></span>${esc(k)}
+            <span class="gsum"><b class="num">${fmt(done)}/${fmt(rs.length)}</b> مُسلَّمة · ${fmt(sum(rs, "quantity"))} نسخة</span>
+            <span class="tot">${left ? `<button class="payall" type="button" data-all="${esc(k)}">✓ تسليم الكل (${fmt(left)})</button>` : ""}</span></h2>
+          ${tableHTML(rs, k)}
+        </section>`;
+      }).join("");
+    } else {
+      box.innerHTML = `<section class="blk">${tableHTML(list)}</section>`;
+    }
+    if (keep) {
+      const el = box.querySelector(`tr[data-id="${keep.id}"] [data-f="${keep.f}"]`);
+      if (el && el.offsetParent) el.focus({ preventScroll: true });
     }
   }
 
-  /* ---------------- منطق التحديث ---------------- */
-  // يضبط الحالة والكمية المسلمة بشكل متسق
+  function thS(key, label, cls) {
+    const ar = state.sort.key === key ? `<span class="ar">${state.sort.dir > 0 ? "▲" : "▼"}</span>` : "";
+    return `<th class="${cls}" data-sort="${key}">${label} ${ar}</th>`;
+  }
+
+  function tableHTML(rows, group = "") {
+    const showCat = state.tab === "all";
+    return `<table>
+      <thead><tr>
+        <th class="c-h desk">#</th>
+        ${thS("name", "اسم الجهة أو المستفيد", "c-name")}
+        ${showCat ? thS("category", "الفئة", "c-cat desk") : ""}
+        ${thS("type", "النوع", "c-typ desk")}
+        ${thS("location", "الموقع", "c-loc desk")}
+        ${thS("quantity", "الكمية", "c-q")}
+        ${thS("delivered_qty", "المسلَّم", "c-q")}
+        ${thS("status", '<span class="only-d">حالة التسليم</span><span class="only-m">✓</span>', "c-st")}
+        <th class="c-rcv desk">المستلم</th>
+        <th class="c-note desk">ملاحظات</th>
+        <th class="c-del desk"></th>
+        <th class="c-more mob"></th>
+      </tr></thead>
+      <tbody>${rows.map((r, i) => rowHTML(r, i, showCat)).join("")}</tbody></table>
+      <button class="addbtn addline" type="button" data-add="${esc(group)}"><svg class="i"><use href="#i-plus"/></svg>إضافة جهة${group && group !== "بدون موقع" ? " في " + esc(group) : ""}</button>`;
+  }
+
+  function rowHTML(r, i, showCat) {
+    const cls = ST_CLASS[r.status] || "";
+    const tick = isDone(r) ? "on" : r.status === "تم التسليم جزئيًا" ? "half" : "";
+    const sub = [locNeedsCheck(r) ? "⚠︎ " + (cleanLoc(r.location) || "الموقع") : cleanLoc(r.location), r.receiver].filter(Boolean).join(" · ");
+    return `<tr class="row ${cls}" data-id="${r.id}">
+      <td class="h desk">${fmt(i + 1)}</td>
+      <td>
+        <input class="cell nm only-d" data-f="name" value="${esc(r.name)}" aria-label="اسم الجهة">
+        <button class="nmb only-m" type="button" data-open><b>${esc(r.name)}</b><small>${esc(sub || r.type || "")}</small></button>
+      </td>
+      ${showCat ? `<td class="desk"><span class="typ">${esc(r.category)}</span></td>` : ""}
+      <td class="desk"><input class="cell note" data-f="type" value="${esc(r.type)}" list="dl-type" aria-label="النوع"></td>
+      <td class="desk"><div class="loccell">
+        <input class="cell" data-f="location" value="${esc(r.location)}" list="dl-loc" aria-label="الموقع">
+        ${locNeedsCheck(r) ? '<span class="warnmark" title="الموقع يحتاج تأكيد">⚠︎</span>' : ""}
+        <a class="maplink" href="${mapUrl(r)}" target="_blank" rel="noopener" title="فتح في خرائط Google"><svg class="i"><use href="#i-pin"/></svg></a>
+      </div></td>
+      <td><input class="cell amt num" data-f="quantity" type="number" min="0" inputmode="numeric" value="${num(r.quantity) || ""}" placeholder="٠" aria-label="الكمية"></td>
+      <td><input class="cell amt dq num" data-f="delivered_qty" type="number" min="0" inputmode="numeric" value="${num(r.delivered_qty) || ""}" placeholder="٠" aria-label="المسلَّم"></td>
+      <td class="st"><div class="stw">
+        <button class="tick ${tick}" type="button" data-tick title="${isDone(r) ? "إلغاء التسليم" : "تم التسليم"}" aria-label="تم التسليم" aria-pressed="${isDone(r)}"><svg><use href="#i-check"/></svg></button>
+        <select class="cell only-d" data-f="status" aria-label="حالة التسليم">${STATUSES.map((s) => `<option value="${s}" ${s === r.status ? "selected" : ""}>${ST_SHORT[s]}</option>`).join("")}</select>
+      </div></td>
+      <td class="desk rcv"><input class="cell" data-f="receiver" value="${esc(r.receiver)}" placeholder="—" aria-label="المستلم"></td>
+      <td class="desk"><input class="cell note" data-f="notes" value="${esc(r.notes)}" placeholder="—" aria-label="ملاحظات"></td>
+      <td class="desk del-c"><button class="del" type="button" data-del title="حذف" aria-label="حذف"><svg class="i"><use href="#i-del"/></svg></button></td>
+      <td class="mob"><button class="del more" type="button" data-open aria-label="التفاصيل"><svg class="i"><use href="#i-more"/></svg></button></td>
+    </tr>`;
+  }
+
+  /* ---------------- الإحصائيات والسجل ---------------- */
+  function statLine(label, list, attrs = "", cls = "row") {
+    const done = list.filter(isDone).length, p = pct(done, list.length);
+    return `<tr class="${cls}" ${attrs}><td>${esc(label)}</td><td class="num">${fmt(list.length)}</td><td class="num">${fmt(done)}</td>
+      <td class="num">${fmt(sum(list, "quantity"))}</td><td class="num">${fmt(sum(list, "delivered_qty"))}</td>
+      <td class="num">${fmt(p)}٪<span class="ybar"><i style="width:${p}%"></i></span></td></tr>`;
+  }
+  const statHead = (first) => `<thead><tr><th style="width:28%">${first}</th><th>الجهات</th><th>المستلمة</th><th>الكمية</th><th>المسلَّم</th><th style="width:27%">الإنجاز</th></tr></thead>`;
+
+  function statsHTML() {
+    const rows = state.rows;
+    const byLoc = new Map();
+    for (const r of rows) { const k = cleanLoc(r.location) || "بدون موقع"; if (!byLoc.has(k)) byLoc.set(k, []); byLoc.get(k).push(r); }
+    return `<div class="stats">
+      <section class="blk"><h2>حسب الفئة</h2><table>${statHead("الفئة")}<tbody>
+        ${CATS.map((c) => statLine(TABS.find((t) => t.id === c).label, rows.filter((r) => r.category === c), `data-go="${c}"`)).join("")}
+        ${statLine("الإجمالي العام", rows, "", "tot")}</tbody></table></section>
+      <section class="blk"><h2>حالة التسليم</h2>
+        <div class="sbar">${STATUSES.map((s) => `<i style="width:${pct(rows.filter((r) => r.status === s).length, rows.length)}%;background:${ST_COLOR[s]}"></i>`).join("")}</div>
+        <div class="slegend">${STATUSES.map((s) => `<span><span class="sq" style="background:${ST_COLOR[s]}"></span>${s}: <b class="num">${fmt(rows.filter((r) => r.status === s).length)}</b></span>`).join("")}</div>
+      </section>
+      <section class="blk" style="grid-column:1/-1"><h2>حسب الموقع <span class="gsum">اضغط على الموقع لعرض جهاته</span></h2><table>${statHead("الموقع")}<tbody>
+        ${[...byLoc.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => statLine(k, l, `data-loc="${esc(k)}"`)).join("")}
+      </tbody></table></section>
+    </div>`;
+  }
+
+  function logHTML() {
+    return `<section class="blk"><h2>سجل العمليات <span class="gsum">آخر ${fmt(state.log.length)} عملية</span></h2>
+      <ul class="log" style="padding:0 12px">${state.log.length ? state.log.map((l) => `<li><time>${fmtDT(l.created_at)}</time>
+        <span><span class="act">${esc(l.action)}</span> — ${esc(l.recipient)} ${l.details ? `<span class="det">(${esc(l.details)})</span>` : ""}</span></li>`).join("")
+        : '<li class="empty">لا توجد عمليات بعد</li>'}</ul></section>`;
+  }
+
+  /* ---------------- منطق الحفظ ---------------- */
+  // يضبط الحالة والكمية المسلَّمة بشكل متسق عند التعديل
   function normalize(patch, prev) {
     const r = { ...prev, ...patch };
     if ("status" in patch) {
       if (patch.status === "تم التسليم" && num(r.delivered_qty) < num(r.quantity)) r.delivered_qty = num(r.quantity);
       if (patch.status === "بانتظار التسليم") r.delivered_qty = 0;
-    } else if ("delivered_qty" in patch) {
+    } else if ("delivered_qty" in patch || "quantity" in patch) {
       const d = num(r.delivered_qty), q = num(r.quantity);
-      if (d === 0 && r.status !== "مؤجل") r.status = "بانتظار التسليم";
+      if (d === 0) { if (r.status !== "مؤجل") r.status = "بانتظار التسليم"; }
       else if (q > 0 && d >= q) r.status = "تم التسليم";
-      else if (d > 0) r.status = "تم التسليم جزئيًا";
+      else r.status = "تم التسليم جزئيًا";
     }
     if ((r.status === "تم التسليم" || r.status === "تم التسليم جزئيًا") && !r.delivered_at) r.delivered_at = today();
     if (r.status === "بانتظار التسليم") r.delivered_at = null;
@@ -263,140 +407,328 @@
     for (const k of ["quantity", "delivered_qty", "status", "delivered_at"]) if (r[k] !== prev[k]) out[k] = r[k];
     return { ...patch, ...out };
   }
+  // تجهيز جهة جديدة قبل إضافتها
+  function prepNew(d) {
+    const r = { ...d, quantity: num(d.quantity), delivered_qty: num(d.delivered_qty) };
+    if (!STATUSES.includes(r.status)) r.status = STATUSES[0];
+    if (r.status === "تم التسليم" && r.delivered_qty < r.quantity) r.delivered_qty = r.quantity;
+    if (r.status === "بانتظار التسليم") { r.delivered_qty = 0; r.delivered_at = null; }
+    if ((r.status === "تم التسليم" || r.status === "تم التسليم جزئيًا") && !r.delivered_at) r.delivered_at = today();
+    return r;
+  }
 
-  async function updateRow(id, patch, logText) {
-    const prev = state.rows.find((r) => r.id === id);
+  async function updateRow(id, patch, info, { quiet = false, undoable = true } = {}) {
+    const prev = state.rows.find((r) => r.id === id); if (!prev) return;
     const full = normalize(patch, prev);
+    const before = pick(prev, Object.keys(full));
+    const scopeWasDone = scopeRows().length > 0 && scopeRows().every(isDone);
     try {
       const saved = await DB.update(id, full);
       Object.assign(prev, saved);
-      await DB.log({ recipient: prev.name, action: logText.action, details: logText.details || "" });
-      state.log = await DB.listLog();
-      render();
-      toast("تم الحفظ ✓");
-    } catch (e) { fail(e); render(); }
+      DB.log({ recipient: prev.name, action: info.action, details: info.details || "" }).then(refreshLog);
+      renderAll();
+      flash(id);
+      if (!quiet) toast(info.msg || "تم الحفظ ✓", undoable ? {
+        undo: () => updateRow(id, before, { action: "تراجع", details: info.action }, { quiet: true, undoable: false }).then(() => toast("تم التراجع")),
+      } : {});
+      const s = scopeRows();
+      if (!scopeWasDone && s.length && s.every(isDone)) { confetti(); toast("🎉 اكتمل التسليم لكل جهات هذه الورقة!"); }
+    } catch (e) { fail(e); renderList(); }
   }
 
-  /* ---------------- النافذة ---------------- */
-  const dlg = $("#dlg"), frm = $("#frm");
-  $("#frmStatus").innerHTML = STATUSES.map((s) => `<option>${s}</option>`).join("");
-
-  function openDialog(row) {
-    state.editingId = row ? row.id : null;
-    $("#dlgTitle").textContent = row ? "تعديل بيانات الجهة" : "إضافة جهة جديدة";
-    $("#btnDelete").hidden = !row;
-    const base = row || { category: state.tab !== "all" && state.tab !== "log" ? state.tab : "حكومي", status: STATUSES[0], quantity: 0, delivered_qty: 0 };
-    for (const f of FIELDS) frm.elements[f].value = base[f] ?? "";
-    dlg.showModal();
-    frm.elements.name.focus();
+  async function refreshLog() {
+    try { state.log = await DB.listLog(); if (state.tab === "log") renderSheet(); } catch {}
+  }
+  function flash(id, cls = "flash") {
+    const tr = $(`#list tr[data-id="${id}"]`); if (!tr) return;
+    tr.classList.remove(cls); void tr.offsetWidth; tr.classList.add(cls);
   }
 
-  frm.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const data = {};
-    for (const f of FIELDS) data[f] = frm.elements[f].value.trim();
-    data.quantity = num(data.quantity); data.delivered_qty = num(data.delivered_qty);
-    data.delivered_at = data.delivered_at || null;
-    if (!data.name) return;
+  async function removeRow(id) {
+    const row = state.rows.find((r) => r.id === id); if (!row) return;
     try {
-      if (state.editingId) {
-        const prev = state.rows.find((r) => r.id === state.editingId);
-        const changes = Object.keys(data).filter((k) => String(data[k] ?? "") !== String(prev[k] ?? ""));
-        if (!changes.length) { dlg.close(); return; }
-        dlg.close();
-        await updateRow(state.editingId, data, { action: "تعديل البيانات", details: `${data.status} · ${fmt(data.delivered_qty)}/${fmt(data.quantity)}` });
-      } else {
-        if (data.status === "تم التسليم" && !data.delivered_qty) data.delivered_qty = data.quantity;
-        const rec = await DB.insert(data);
-        state.rows.push(rec);
-        await DB.log({ recipient: rec.name, action: "إضافة جهة", details: `${rec.category} · الكمية ${fmt(rec.quantity)}` });
-        state.log = await DB.listLog();
-        dlg.close(); render(); toast("تمت إضافة الجهة ✓");
-      }
+      await DB.remove(id);
+      state.rows = state.rows.filter((r) => r.id !== id);
+      DB.log({ recipient: row.name, action: "حذف جهة", details: row.category }).then(refreshLog);
+      renderAll();
+      toast(`حُذفت «${row.name}»`, { undo: async () => {
+        try {
+          const rec = await DB.insert(pick(row, FIELDS));
+          state.rows.push(rec); state.rows.sort((a, b) => a.id - b.id);
+          DB.log({ recipient: rec.name, action: "استعادة جهة", details: rec.category }).then(refreshLog);
+          renderAll(); flash(rec.id, "newr"); toast("تمت الاستعادة");
+        } catch (e) { fail(e); }
+      } });
     } catch (e) { fail(e); }
+  }
+
+  async function deliverGroup(g) {
+    const list = filtered().filter((r) => (cleanLoc(r.location) || "بدون موقع") === g && !isDone(r));
+    if (!list.length || !confirm(`تسجيل تسليم ${list.length} جهة في «${g}» بالكامل؟`)) return;
+    const before = list.map((r) => ({ id: r.id, ...pick(r, ["status", "delivered_qty", "delivered_at"]) }));
+    try {
+      for (const r of list) Object.assign(r, await DB.update(r.id, normalize({ status: "تم التسليم" }, r)));
+      DB.log({ recipient: g, action: "تسليم جماعي", details: `${list.length} جهة` }).then(refreshLog);
+      renderAll(); confetti();
+      toast(`✓ تم تسليم ${fmt(list.length)} جهة في ${g}`, { undo: async () => {
+        try {
+          for (const b of before) { const { id, ...p } = b; const r = state.rows.find((x) => x.id === id); if (r) Object.assign(r, await DB.update(id, p)); }
+          DB.log({ recipient: g, action: "تراجع", details: "تسليم جماعي" }).then(refreshLog);
+          renderAll(); toast("تم التراجع");
+        } catch (e) { fail(e); }
+      } });
+    } catch (e) { fail(e); reload(); }
+  }
+
+  /* ---------------- أحداث الورقة ---------------- */
+  const sheet = $("#sheet");
+  const LABELS = { name: "تعديل الاسم", type: "تعديل النوع", location: "تعديل الموقع", quantity: "تعديل الكمية", delivered_qty: "تسجيل تسليم", status: "تغيير الحالة", receiver: "تسجيل المستلم", notes: "تعديل الملاحظات" };
+
+  sheet.addEventListener("input", (e) => { if (e.target.id === "q") { state.q = e.target.value; renderList(); } });
+  sheet.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.id === "fStatus") { state.fStatus = t.value; return renderList(); }
+    if (t.id === "fLoc") { state.fLoc = t.value; return renderList(); }
+    const tr = t.closest("tr[data-id]"); if (!tr || !t.dataset.f) return;
+    const id = Number(tr.dataset.id), f = t.dataset.f, row = state.rows.find((r) => r.id === id);
+    if (!row) return;
+    const v = NUMF.has(f) ? num(t.value) : t.value.trim();
+    const old = NUMF.has(f) ? num(row[f]) : row[f] ?? "";
+    if (String(v) === String(old)) return;
+    if (f === "name" && !v) { t.value = row.name; return toast("الاسم لا يمكن أن يكون فارغاً", { err: true }); }
+    const show = (x) => (NUMF.has(f) ? fmt(x) : x || "—");
+    updateRow(id, { [f]: v }, { action: LABELS[f], details: `${show(old)} ← ${show(v)}` });
+  });
+  sheet.addEventListener("keydown", (e) => {
+    if (!e.target.matches("input.cell")) return;
+    if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+    if (e.key === "Escape") renderList();
   });
 
-  $("#btnCancel").onclick = () => dlg.close();
-  $("#btnDelete").onclick = async () => {
-    const row = state.rows.find((r) => r.id === state.editingId);
-    if (!row || !confirm(`هل تريد حذف «${row.name}» نهائياً؟`)) return;
-    try {
-      await DB.remove(row.id);
-      state.rows = state.rows.filter((r) => r.id !== row.id);
-      await DB.log({ recipient: row.name, action: "حذف جهة", details: row.category });
-      state.log = await DB.listLog();
-      dlg.close(); render(); toast("تم الحذف");
-    } catch (e) { fail(e); }
-  };
+  let delAsk = null;
+  const resetDel = (b) => { b.classList.remove("ask"); b.innerHTML = '<svg class="i"><use href="#i-del"/></svg>'; };
+  sheet.addEventListener("click", (e) => {
+    const t = e.target;
+    const tr = t.closest("tr[data-id]");
+    const id = tr ? Number(tr.dataset.id) : null;
+    const row = id ? state.rows.find((r) => r.id === id) : null;
 
-  /* ---------------- أحداث الجدول ---------------- */
-  $("#rows").addEventListener("change", (ev) => {
-    const tr = ev.target.closest("tr"); if (!tr) return;
-    const id = Number(tr.dataset.id); const row = state.rows.find((r) => r.id === id);
-    if (ev.target.classList.contains("st")) {
-      updateRow(id, { status: ev.target.value }, { action: "تغيير الحالة", details: `${row.status} ← ${ev.target.value}` });
-    } else if (ev.target.classList.contains("qty")) {
-      const f = ev.target.dataset.f, v = num(ev.target.value);
-      if (v === num(row[f])) return;
-      updateRow(id, { [f]: v }, { action: f === "quantity" ? "تعديل الكمية" : "تسجيل تسليم", details: `${fmt(row[f])} ← ${fmt(v)}` });
+    if (t.closest("#clearf")) { state.q = state.fStatus = state.fLoc = ""; return renderSheet(); }
+    const th = t.closest("th[data-sort]");
+    if (th) {
+      const k = th.dataset.sort;
+      state.sort = state.sort.key !== k ? { key: k, dir: 1 } : state.sort.dir > 0 ? { key: k, dir: -1 } : { key: "", dir: 1 };
+      return renderList();
+    }
+    if (t.closest("[data-tick]") && row) {
+      t.closest("[data-tick]").classList.add("tickpop");
+      const to = isDone(row) ? "بانتظار التسليم" : "تم التسليم";
+      return updateRow(id, { status: to }, { action: "تغيير الحالة", details: `${row.status} ← ${to}`, msg: isDone(row) ? `أُلغي تسليم «${row.name}»` : `✓ تم تسليم «${row.name}»` });
+    }
+    const del = t.closest("[data-del]");
+    if (del && row) {
+      if (delAsk === del) { delAsk = null; return removeRow(id); }
+      $$(".del.ask").forEach(resetDel);
+      delAsk = del; del.classList.add("ask"); del.textContent = "حذف؟";
+      setTimeout(() => { if (delAsk === del) { delAsk = null; resetDel(del); } }, 3000);
+      return;
+    }
+    if (t.closest("[data-open]") && row) return openEdit(row);
+    const add = t.closest("[data-add]");
+    if (add) return openEdit(null, { location: add.dataset.add && add.dataset.add !== "بدون موقع" ? add.dataset.add : "" });
+    const all = t.closest("[data-all]");
+    if (all) return deliverGroup(all.dataset.all);
+    const h2 = t.closest(".blk[data-g] > h2");
+    if (h2 && (t.closest(".fold") || isMobile())) {
+      const blk = h2.parentElement, g = blk.dataset.g;
+      blk.classList.toggle("closed");
+      blk.classList.contains("closed") ? state.closed.add(g) : state.closed.delete(g);
+      return;
+    }
+    const go = t.closest("[data-go]"); if (go) return setTab(go.dataset.go);
+    const loc = t.closest("[data-loc]");
+    if (loc) {
+      state.tab = "all"; pref.set("tab", "all");
+      state.q = ""; state.fStatus = ""; state.fLoc = loc.dataset.loc === "بدون موقع" ? "" : loc.dataset.loc;
+      return renderAll(true);
     }
   });
-  $("#rows").addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-act=edit]"); if (!b) return;
-    openDialog(state.rows.find((r) => r.id === Number(b.closest("tr").dataset.id)));
+
+  /* ---------------- نافذة التفاصيل / الإضافة ---------------- */
+  const mEdit = $("#m-edit"), form = $("#ed-form");
+  function setEdStatus(s) {
+    state.edStatus = s;
+    $("#ed-status").innerHTML = STATUSES.map((x) => `<button type="button" data-s="${x}" aria-pressed="${x === s}">${ST_SHORT[x]}</button>`).join("");
+  }
+  $("#ed-status").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-s]"); if (!b) return;
+    const s = b.dataset.s; setEdStatus(s);
+    const q = num(form.elements.quantity.value);
+    if (s === "تم التسليم" && num(form.elements.delivered_qty.value) < q) form.elements.delivered_qty.value = q;
+    if (s === "بانتظار التسليم") { form.elements.delivered_qty.value = 0; form.elements.delivered_at.value = ""; }
+    if ((s === "تم التسليم" || s === "تم التسليم جزئيًا") && !form.elements.delivered_at.value) form.elements.delivered_at.value = today();
   });
-  $("#rows").addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" && ev.target.classList.contains("qty")) ev.target.blur();
+  function openEdit(row, preset = {}) {
+    state.editingId = row ? row.id : null;
+    $("#ed-title").textContent = row ? "تفاصيل الجهة" : "إضافة جهة جديدة";
+    $("#ed-del").hidden = !row; $("#ed-map").hidden = !row;
+    $("#ed-err").textContent = "";
+    const cat = CATS.includes(state.tab) ? state.tab : "حكومي";
+    const base = row || { category: cat, type: cat, quantity: "", delivered_qty: "", status: STATUSES[0], ...preset };
+    for (const f of FIELDS) if (form.elements[f]) form.elements[f].value = base[f] ?? "";
+    setEdStatus(base.status || STATUSES[0]);
+    if (row) $("#ed-map").href = mapUrl(row);
+    mEdit.hidden = false;
+    if (!row) setTimeout(() => form.elements.name.focus(), 30);
+  }
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = {};
+    for (const f of FIELDS) if (form.elements[f]) d[f] = form.elements[f].value.trim();
+    d.status = state.edStatus;
+    d.quantity = num(d.quantity); d.delivered_qty = num(d.delivered_qty); d.delivered_at = d.delivered_at || null;
+    if (!d.name) { $("#ed-err").textContent = "اكتب اسم الجهة"; return form.elements.name.focus(); }
+
+    if (state.editingId) {
+      const prev = state.rows.find((r) => r.id === state.editingId);
+      const changed = Object.fromEntries(Object.entries(d).filter(([k, v]) => String(v ?? "") !== String((NUMF.has(k) ? num(prev[k]) : prev[k]) ?? "")));
+      mEdit.hidden = true;
+      if (!Object.keys(changed).length) return;
+      await updateRow(prev.id, changed, { action: "تعديل البيانات", details: `${d.status} · ${fmt(d.delivered_qty)}/${fmt(d.quantity)}` });
+      return;
+    }
+    if (state.rows.some((r) => r.name === d.name && r.category === d.category)) { $("#ed-err").textContent = "توجد جهة بنفس الاسم في هذه الفئة"; return; }
+    try {
+      const rec = await DB.insert(prepNew(d));
+      state.rows.push(rec);
+      DB.log({ recipient: rec.name, action: "إضافة جهة", details: `${rec.category} · الكمية ${fmt(rec.quantity)}` }).then(refreshLog);
+      mEdit.hidden = true;
+      if (CATS.includes(state.tab) && state.tab !== rec.category) setTab(rec.category); else renderAll();
+      flash(rec.id, "newr");
+      $(`#list tr[data-id="${rec.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      toast("تمت إضافة الجهة ✓");
+    } catch (err) { $("#ed-err").textContent = err.message || "تعذّر الحفظ"; }
+  });
+  $("#ed-del").addEventListener("click", () => {
+    const row = state.rows.find((r) => r.id === state.editingId); if (!row) return;
+    if (!confirm(`حذف «${row.name}»؟`)) return;
+    mEdit.hidden = true; removeRow(row.id);
   });
 
-  $("#tabs").addEventListener("click", (ev) => {
-    const b = ev.target.closest("button"); if (!b) return;
-    $$("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
-    state.tab = b.dataset.tab; render();
+  // إغلاق النوافذ
+  $$(".mback").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m || e.target.closest("[data-close]")) m.hidden = true; }));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $$(".mback").forEach((m) => (m.hidden = true)); closeMenu(); } });
+  $("#fab").addEventListener("click", () => openEdit(null));
+
+  /* ---------------- الشريط العلوي ---------------- */
+  function syncMode() { $$("#mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === state.mode))); }
+  $("#mode").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-m]"); if (!b) return;
+    state.mode = b.dataset.m; pref.set("mode", state.mode); syncMode();
+    if (!isSheetTab()) setTab("all"); else renderList();
   });
-  ["#q", "#fStatus", "#fLocation", "#fType"].forEach((s) => $(s).addEventListener("input", renderRows));
+  let scale = pref.get("scale", "m");
+  const applyScale = () => (document.documentElement.dataset.scale = scale);
+  $$(".fsz").forEach((el) => el.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fs]"); if (!b) return; e.stopPropagation();
+    scale = SCALES[Math.min(SCALES.length - 1, Math.max(0, SCALES.indexOf(scale) + Number(b.dataset.fs)))];
+    pref.set("scale", scale); applyScale();
+  }));
+  const menu = $("#menu"), more = $("#more");
+  function closeMenu() { menu.hidden = true; more.setAttribute("aria-expanded", "false"); }
+  more.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute("aria-expanded", String(!menu.hidden)); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".menu-w")) closeMenu(); });
+  $("#print").addEventListener("click", () => { closeMenu(); window.print(); });
 
-  $("#btnAdd").onclick = () => openDialog(null);
-  $("#btnPrint").onclick = () => window.print();
-
-  /* ---------------- تصدير Excel ---------------- */
-  $("#btnExport").onclick = () => {
-    if (!window.XLSX) return toast("مكتبة Excel لم تُحمَّل، تحقق من الاتصال", true);
+  /* ---------------- Excel: تصدير واستيراد ---------------- */
+  $("#export").addEventListener("click", () => {
+    closeMenu();
+    if (!window.XLSX) return toast("مكتبة Excel لم تُحمَّل بعد، حاول مجدداً", { err: true });
     const wb = XLSX.utils.book_new();
-    const head = ["#", "اسم الجهة أو المستفيد", "نوع الجهة أو المستفيد", "الكمية", "المسلَّم", "حالة التسليم", "موقع الجهة", "المستلم", "تاريخ التسليم", "ملاحظات"];
-    const addSheet = (name, aoa, widths) => {
+    const add = (name, aoa, widths) => {
       const ws = XLSX.utils.aoa_to_sheet(aoa);
-      ws["!cols"] = widths.map((w) => ({ wch: w }));
-      ws["!views"] = [{ RTL: true }];
+      ws["!cols"] = widths.map((w) => ({ wch: w })); ws["!views"] = [{ RTL: true }];
       XLSX.utils.book_append_sheet(wb, ws, name);
     };
-    const stats = [["الفئة", "عدد الجهات", "الكمية", "المسلَّم", "المتبقي", "تم التسليم"]];
-    const statLine = (label, list) => {
-      const q = list.reduce((s, r) => s + num(r.quantity), 0), d = list.reduce((s, r) => s + num(r.delivered_qty), 0);
-      return [label, list.length, q, d, Math.max(0, q - d), list.filter((r) => r.status === "تم التسليم").length];
-    };
-    CATEGORIES.forEach((c) => stats.push(statLine(c, state.rows.filter((r) => r.category === c))));
-    stats.push(statLine("الإجمالي العام", state.rows));
-    addSheet("الإحصائيات", stats, [18, 12, 10, 10, 10, 12]);
-    const sheetNames = { "حكومي": "حكومي", "خاص": "خاص", "أفراد": "الموظفون والأفراد" };
-    CATEGORIES.forEach((c) => {
+    const line = (l, list) => [l, list.length, list.filter(isDone).length, sum(list, "quantity"), sum(list, "delivered_qty"), Math.max(0, sum(list, "quantity") - sum(list, "delivered_qty"))];
+    add("الإحصائيات", [["الفئة", "عدد الجهات", "المستلمة", "الكمية", "المسلَّم", "المتبقي"],
+      ...CATS.map((c) => line(c, state.rows.filter((r) => r.category === c))), line("الإجمالي العام", state.rows)], [18, 12, 10, 10, 10, 10]);
+    const head = ["#", "اسم الجهة أو المستفيد", "نوع الجهة أو المستفيد", "الكمية", "المسلَّم", "حالة التسليم", "موقع الجهة", "المستلم", "تاريخ التسليم", "ملاحظات"];
+    for (const c of CATS) {
       const list = state.rows.filter((r) => r.category === c);
-      addSheet(sheetNames[c], [head, ...list.map((r, i) => [i + 1, r.name, r.type, num(r.quantity), num(r.delivered_qty), r.status, r.location, r.receiver, r.delivered_at || "", r.notes])],
+      add(TABS.find((t) => t.id === c).label, [head, ...list.map((r, i) => [i + 1, r.name, r.type, num(r.quantity), num(r.delivered_qty), r.status, r.location, r.receiver, r.delivered_at || "", r.notes])],
         [5, 40, 18, 8, 8, 16, 26, 18, 13, 30]);
-    });
-    addSheet("سجل العمليات", [["الوقت", "العملية", "الجهة", "التفاصيل"], ...state.log.map((l) => [fmtDateTime(l.created_at), l.action, l.recipient, l.details])], [20, 16, 40, 30]);
+    }
+    add("سجل العمليات", [["الوقت", "العملية", "الجهة", "التفاصيل"], ...state.log.map((l) => [fmtDT(l.created_at), l.action, l.recipient, l.details])], [20, 16, 40, 30]);
     XLSX.writeFile(wb, `taqweem-2027-${today()}.xlsx`);
-  };
+  });
+
+  $("#import-open").addEventListener("click", () => { closeMenu(); $("#imp-msg").textContent = ""; $("#m-import").hidden = false; });
+  $("#imp-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+    const msg = $("#imp-msg");
+    if (!window.XLSX) return (msg.textContent = "مكتبة Excel لم تُحمَّل بعد");
+    msg.textContent = "جارٍ القراءة…";
+    try {
+      const wb = XLSX.read(await file.arrayBuffer());
+      const map = { "حكومي": "حكومي", "خاص": "خاص", "الموظفون والأفراد": "أفراد", "أفراد": "أفراد" };
+      const found = [];
+      for (const sn of wb.SheetNames) {
+        const cat = map[sn.trim()]; if (!cat) continue;
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "" });
+        const hi = aoa.findIndex((r) => r.some((c) => String(c).includes("اسم الجهة")));
+        if (hi < 0) continue;
+        const h = aoa[hi].map(String), col = (k) => h.findIndex((c) => c.includes(k));
+        const ci = { name: col("اسم الجهة"), type: col("نوع"), q: col("الكمية"), st: col("حالة"), loc: col("موقع") };
+        for (const r of aoa.slice(hi + 1)) {
+          const name = String(r[ci.name] || "").trim(); if (!name) continue;
+          const st = String(ci.st >= 0 ? r[ci.st] : "").trim();
+          found.push({ category: cat, name, type: String(ci.type >= 0 ? r[ci.type] : "").trim(), quantity: ci.q >= 0 ? num(r[ci.q]) : 0,
+            status: STATUSES.includes(st) ? st : STATUSES[0], location: ci.loc >= 0 ? String(r[ci.loc] || "").trim() : "" });
+        }
+      }
+      if (!found.length) { msg.textContent = "لم أجد أوراق «حكومي» أو «خاص» أو «الموظفون والأفراد» في الملف."; return; }
+      const fresh = found.filter((f) => !state.rows.some((r) => r.name === f.name && r.category === f.category));
+      if (!fresh.length) { msg.textContent = `وجدت ${fmt(found.length)} جهة، وكلها موجودة مسبقاً.`; return; }
+      msg.textContent = `جارٍ إضافة ${fmt(fresh.length)} جهة…`;
+      for (const f of fresh) state.rows.push(await DB.insert(prepNew(f)));
+      DB.log({ recipient: file.name, action: "استيراد من Excel", details: `${fresh.length} جهة جديدة` }).then(refreshLog);
+      renderAll();
+      msg.textContent = `✓ أُضيفت ${fmt(fresh.length)} جهة جديدة، وتُجوهلت ${fmt(found.length - fresh.length)} موجودة مسبقاً.`;
+    } catch (err) { console.error(err); msg.textContent = "تعذّر قراءة الملف: " + (err.message || err); }
+  });
+
+  /* ---------------- العرض العام ---------------- */
+  function fillDatalists() {
+    const uniq = (f) => [...new Set(state.rows.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+    $("#dl-loc").innerHTML = uniq((r) => r.location).map((v) => `<option value="${esc(v)}">`).join("");
+    $("#dl-type").innerHTML = uniq((r) => r.type).map((v) => `<option value="${esc(v)}">`).join("");
+  }
+  function renderAll(anim = false) {
+    renderAlerts(); renderSum(); renderTabs(); fillDatalists();
+    if (anim || !isSheetTab() || !$("#list")) renderSheet(anim);
+    else renderList();
+  }
+  async function reload() {
+    try {
+      [state.rows, state.log] = await Promise.all([DB.list(), DB.listLog()]);
+      renderAll();
+    } catch (e) { console.error(e); toast("تعذّر تحميل البيانات: " + (e.message || e), { err: true }); }
+  }
 
   /* ---------------- البدء ---------------- */
+  applyScale(); syncMode();
   $("#orgName").textContent = CFG.ORG_NAME || "";
+  $("#sheet").innerHTML = '<div class="empty">جارٍ التحميل…</div>';
   (async () => {
     DB = await pickStore();
-    const badge = $("#connBadge");
-    badge.textContent = DB.mode === "online" ? "متصل — يحفظ في قاعدة البيانات" : "وضع تجريبي — يحفظ في هذا الجهاز";
-    badge.className = "badge-conn " + DB.mode;
-    if (DB.mode === "local") badge.title = "اربط قاعدة بيانات Postgres من تبويب Storage في Vercel ليتم الحفظ أونلاين";
+    const c = $("#conn");
+    c.className = "conn " + DB.mode;
+    c.innerHTML = `<span>${DB.mode === "online" ? "متصل" : "وضع تجريبي"}</span>`;
+    c.title = DB.mode === "online" ? "البيانات محفوظة في قاعدة البيانات" : "البيانات محفوظة في هذا المتصفح فقط — اربط قاعدة بيانات من Vercel";
+    try { [state.rows, state.log] = await Promise.all([DB.list(), DB.listLog()]); }
+    catch (e) { toast(e.message, { err: true }); }
+    renderAll(true);
     DB.subscribe(reload);
-    reload();
   })();
 })();
