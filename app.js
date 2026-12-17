@@ -58,30 +58,52 @@
     };
   }
 
-  function makeSupabaseStore() {
-    const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
-    const ok = ({ data, error }) => { if (error) throw error; return data; };
+  // التخزين في قاعدة بيانات Vercel عبر /api
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      ...opts,
+      headers: { "Content-Type": "application/json" },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(data.message || "تعذّر الاتصال بالخادم"); e.status = res.status; e.code = data.error; throw e; }
+    return data;
+  }
+  function makeApiStore() {
     return {
       mode: "online",
-      async list() { return ok(await sb.from("recipients").select("*").order("id")); },
-      async insert(row) { return ok(await sb.from("recipients").insert(row).select().single()); },
-      async update(id, patch) { return ok(await sb.from("recipients").update(patch).eq("id", id).select().single()); },
-      async remove(id) { ok(await sb.from("recipients").delete().eq("id", id)); },
-      async listLog() { return ok(await sb.from("activity").select("*").order("created_at", { ascending: false }).limit(300)); },
-      async log(entry) { try { await sb.from("activity").insert(entry); } catch (e) { console.warn(e); } },
+      list: () => api("/api/recipients"),
+      insert: (row) => api("/api/recipients", { method: "POST", body: row }),
+      update: (id, patch) => api(`/api/recipients?id=${id}`, { method: "PATCH", body: patch }),
+      remove: (id) => api(`/api/recipients?id=${id}`, { method: "DELETE" }),
+      listLog: () => api("/api/activity"),
+      async log(entry) { try { await api("/api/activity", { method: "POST", body: entry }); } catch (e) { console.warn(e); } },
+      // تحديث تلقائي كل 15 ثانية لتظهر تعديلات الأجهزة الأخرى
       subscribe(cb) {
-        let t;
-        const debounced = () => { clearTimeout(t); t = setTimeout(cb, 400); };
-        sb.channel("taq2027")
-          .on("postgres_changes", { event: "*", schema: "public", table: "recipients" }, debounced)
-          .on("postgres_changes", { event: "*", schema: "public", table: "activity" }, debounced)
-          .subscribe();
+        setInterval(() => {
+          if (document.visibilityState === "visible" && !document.querySelector("dialog[open]") &&
+              !document.activeElement?.matches?.("input,select,textarea")) cb();
+        }, 15000);
+        document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && cb());
       },
     };
   }
 
-  const online = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase);
-  const DB = online ? makeSupabaseStore() : makeLocalStore();
+  // يحدد مكان الحفظ: قاعدة البيانات إن كانت متاحة، وإلا المتصفح (وضع تجريبي)
+  async function pickStore() {
+    try {
+      const store = makeApiStore();
+      const rows = await store.list();
+      if (Array.isArray(rows)) return store;
+    } catch (e) {
+      if (e.status && e.status !== 404 && e.code !== "no-database") {
+        toast("تعذّر الاتصال بقاعدة البيانات: " + e.message, true);
+      }
+    }
+    return makeLocalStore();
+  }
+
+  let DB;
 
   /* ---------------- الحالة ---------------- */
   const state = { rows: [], log: [], tab: "all", editingId: null };
@@ -218,7 +240,7 @@
       render();
     } catch (e) {
       console.error(e);
-      toast("تعذّر تحميل البيانات — تحقق من إعدادات Supabase", true);
+      toast("تعذّر تحميل البيانات: " + (e.message || e), true);
     }
   }
 
@@ -368,10 +390,13 @@
 
   /* ---------------- البدء ---------------- */
   $("#orgName").textContent = CFG.ORG_NAME || "";
-  const badge = $("#connBadge");
-  badge.textContent = DB.mode === "online" ? "متصل — يحفظ أونلاين" : "وضع تجريبي — يحفظ في هذا الجهاز";
-  badge.className = "badge-conn " + DB.mode;
-  if (DB.mode === "local") badge.title = "أضف بيانات Supabase في ملف config.js ليتم الحفظ أونلاين";
-  DB.subscribe(reload);
-  reload();
+  (async () => {
+    DB = await pickStore();
+    const badge = $("#connBadge");
+    badge.textContent = DB.mode === "online" ? "متصل — يحفظ في قاعدة البيانات" : "وضع تجريبي — يحفظ في هذا الجهاز";
+    badge.className = "badge-conn " + DB.mode;
+    if (DB.mode === "local") badge.title = "اربط قاعدة بيانات Postgres من تبويب Storage في Vercel ليتم الحفظ أونلاين";
+    DB.subscribe(reload);
+    reload();
+  })();
 })();
