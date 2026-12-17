@@ -10,6 +10,6 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT);
 for (const f of FILES) fs.copyFileSync(path.join(__dirname, f), path.join(OUT, f));
 console.log("✓ تم تجهيز ملفات الموقع في dist");
-console.log(process.env.DATABASE_URL || process.env.POSTGRES_URL
+console.log(Object.keys(process.env).some((k) => /(DATABASE|POSTGRES)_URL$/.test(k))
   ? "✓ قاعدة البيانات مربوطة"
   : "⚠ لا توجد قاعدة بيانات مربوطة — سيعمل الموقع في الوضع التجريبي");
