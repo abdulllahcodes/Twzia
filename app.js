@@ -20,9 +20,11 @@
     { id: "log", label: "السجل" },
   ];
   const SCALES = ["xxs", "xs", "s", "m", "l", "xl"];
-  const FIELDS = ["category", "name", "type", "quantity", "delivered_qty", "status", "location", "map_url", "receiver", "delivered_at", "notes"];
+  const FIELDS = ["category", "name", "type", "quantity", "quantity_small", "delivered_qty", "delivered_small", "status", "location", "map_url", "receiver", "delivered_at", "notes"];
   const SPECIAL = { noloc: "بدون موقع", noqty: "بدون كمية" };
-  const NUMF = new Set(["quantity", "delivered_qty"]);
+  const NUMF = new Set(["quantity", "quantity_small", "delivered_qty", "delivered_small"]);
+  // نوعا التقويم: الكبير (quantity/delivered_qty) والصغير (quantity_small/delivered_small)
+  const KINDS = [{ q: "quantity", d: "delivered_qty", label: "كبير" }, { q: "quantity_small", d: "delivered_small", label: "صغير" }];
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -34,6 +36,8 @@
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const sum = (list, f) => list.reduce((s, r) => s + num(r[f]), 0);
   const isDone = (r) => r.status === "تم التسليم";
+  const totQ = (r) => num(r.quantity) + num(r.quantity_small);
+  const totD = (r) => num(r.delivered_qty) + num(r.delivered_small);
   const cleanLoc = (l) => (l || "").replace(/\s*\(للتأكيد\)/g, "").replace(/\s*[–-]?\s*ابحث في الخريطة\s*/g, "").trim();
   // رابط الجهة في خرائط Google (من الدليل) يُستخدم أولاً؛ وإلا رابط ملصوق في الموقع؛ وإلا الاتجاهات إلى «اسم الجهة، المدينة»
   const isLink = (l) => /^https?:\/\//i.test((l || "").trim());
@@ -51,14 +55,14 @@
   /* ---------------- طبقة البيانات ---------------- */
   // وضع تجريبي: الحفظ في المتصفح
   function makeLocalStore() {
-    const K_R = "taq2027v2_recipients", K_A = "taq2027v2_activity";
-    ["taq2027_recipients", "taq2027_activity"].forEach((k) => localStorage.removeItem(k));
+    const K_R = "taq2027v3_recipients", K_A = "taq2027v3_activity";
+    ["taq2027_recipients", "taq2027_activity", "taq2027v2_recipients", "taq2027v2_activity"].forEach((k) => localStorage.removeItem(k));
     const read = (k) => JSON.parse(localStorage.getItem(k) || "null");
     const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     if (!read(K_R)) {
       const now = new Date().toISOString();
       write(K_R, (window.SEED_DATA || []).map((r, i) => ({
-        id: i + 1, delivered_qty: 0, receiver: "", delivered_at: null, notes: "", created_at: now, updated_at: now, ...r,
+        id: i + 1, delivered_qty: 0, delivered_small: 0, receiver: "", delivered_at: null, notes: "", created_at: now, updated_at: now, ...r,
       })));
       write(K_A, []);
     }
@@ -74,7 +78,7 @@
       },
       async insert(row) {
         const all = read(K_R); const now = new Date().toISOString();
-        const rec = { delivered_qty: 0, receiver: "", delivered_at: null, notes: "", ...row, id: all.reduce((m, r) => Math.max(m, r.id), 0) + 1, created_at: now, updated_at: now };
+        const rec = { delivered_qty: 0, delivered_small: 0, quantity_small: 0, receiver: "", delivered_at: null, notes: "", ...row, id: all.reduce((m, r) => Math.max(m, r.id), 0) + 1, created_at: now, updated_at: now };
         all.push(rec); write(K_R, all); return rec;
       },
       async update(id, patch) {
@@ -198,7 +202,7 @@
   function renderAlerts() {
     const rows = state.rows, chips = [];
     const late = rows.filter((r) => r.status === "مؤجل").length;
-    const noq = rows.filter((r) => !num(r.quantity)).length;
+    const noq = rows.filter((r) => !totQ(r)).length;
     const chk = rows.filter((r) => noLoc(r) && !isDone(r)).length;
     if (rows.length && rows.every(isDone)) chips.push(`<span class="chip good">🎉 <b>اكتمل التوزيع</b> على كل الجهات</span>`);
     if (late) chips.push(`<button class="chip over" type="button" data-f="مؤجل"><b>${fmt(late)}</b> جهة مؤجلة</button>`);
@@ -220,14 +224,15 @@
     const done = rows.filter(isDone).length;
     const part = rows.filter((r) => r.status === "تم التسليم جزئيًا").length;
     const late = rows.filter((r) => r.status === "مؤجل").length;
-    const q = sum(rows, "quantity"), d = sum(rows, "delivered_qty");
+    const qb = sum(rows, "quantity"), qs = sum(rows, "quantity_small"), db = sum(rows, "delivered_qty"), ds = sum(rows, "delivered_small");
+    const q = qb + qs, d = db + ds;
     const p = pct(done, rows.length), pq = pct(d, q);
     const scopeName = CATS.includes(state.tab) ? TABS.find((t) => t.id === state.tab).label : "كل الجهات";
     const cards = [
       ["p", "نسبة الإنجاز", `${fmt(p)}٪`, `<div class="prog"><i style="width:${p}%"></i></div>`, scopeName],
       ["d", "الجهات المستلمة", `${fmt(done)} <small>/ ${fmt(rows.length)}</small>`, "", `جزئي ${fmt(part)} · مؤجل ${fmt(late)}`],
-      ["q", "النسخ المسلَّمة", `${fmt(d)} <small>/ ${fmt(q)}</small>`, `<div class="prog"><i style="width:${pq}%;background:var(--accent)"></i></div>`, `${fmt(pq)}٪ من الكمية`],
-      ["r", "المتبقي", `${fmt(rows.length - done)} <small>جهة</small>`, "", `${fmt(Math.max(0, q - d))} نسخة لم تُسلَّم`],
+      ["q", "النسخ المسلَّمة", `${fmt(d)} <small>/ ${fmt(q)}</small>`, `<div class="prog"><i style="width:${pq}%;background:var(--accent)"></i></div>`, `كبير ${fmt(db)}/${fmt(qb)} · صغير ${fmt(ds)}/${fmt(qs)}`],
+      ["r", "المتبقي", `${fmt(rows.length - done)} <small>جهة</small>`, "", `لم يُسلَّم: ${fmt(Math.max(0, qb - db))} كبير · ${fmt(Math.max(0, qs - ds))} صغير`],
     ];
     $("#sum").innerHTML = cards.map(([k, l, v, extra, s]) => {
       const bump = prevCards[k] !== undefined && prevCards[k] !== v ? " bump" : "";
@@ -288,7 +293,7 @@
     const q = state.q.trim().toLowerCase();
     let list = scopeRows().filter((r) =>
       (!state.fStatus ||
-        (state.fStatus === "noqty" ? !num(r.quantity) : state.fStatus === "noloc" ? noLoc(r) : r.status === state.fStatus)) &&
+        (state.fStatus === "noqty" ? !totQ(r) : state.fStatus === "noloc" ? noLoc(r) : r.status === state.fStatus)) &&
       (!state.fLoc || locKey(r) === state.fLoc) &&
       (!q || [r.name, r.location, r.receiver, r.notes, r.type].join(" ").toLowerCase().includes(q)));
     const { key, dir } = state.sort;
@@ -326,7 +331,7 @@
         return `<section class="blk ${state.closed.has(k) ? "closed" : ""}" data-g="${esc(k)}">
           <h2><button class="fold" type="button" aria-label="طي"><svg class="i"><use href="#i-chev"/></svg></button>
             <span class="dot" style="background:${done === rs.length ? "var(--in)" : "var(--accent)"}"></span>${esc(k)}
-            <span class="gsum"><b class="num">${fmt(done)}/${fmt(rs.length)}</b> مُسلَّمة · ${fmt(sum(rs, "quantity"))} نسخة</span>
+            <span class="gsum"><b class="num">${fmt(done)}/${fmt(rs.length)}</b> مُسلَّمة · ${fmt(sum(rs, "quantity"))} كبير · ${fmt(sum(rs, "quantity_small"))} صغير</span>
             <span class="tot">${left ? `<button class="payall" type="button" data-all="${esc(k)}">✓ تسليم الكل (${fmt(left)})</button>` : ""}</span></h2>
           ${tableHTML(rs, k)}
         </section>`;
@@ -353,8 +358,8 @@
         ${thS("name", "اسم الجهة أو المستفيد", "c-name")}
         ${showCat ? thS("category", "الفئة", "c-cat desk") : ""}
         ${thS("location", "الموقع", "c-loc")}
-        ${thS("quantity", "الكمية", "c-q")}
-        ${thS("delivered_qty", "المسلَّم", "c-q")}
+        ${thS("delivered_qty", "كبير", "c-q")}
+        ${thS("delivered_small", "صغير", "c-q")}
         ${thS("status", '<span class="only-d">حالة التسليم</span><span class="only-m">✓</span>', "c-st")}
         <th class="c-note desk">ملاحظات</th>
         <th class="c-act desk"></th>
@@ -367,9 +372,10 @@
     const cls = ST_CLASS[r.status] || "";
     const tick = isDone(r) ? "on" : r.status === "تم التسليم جزئيًا" ? "half" : "";
     const loc = cleanLoc(r.location);
-    const qty = isAdmin()
-      ? `<input class="cell amt num" data-f="quantity" type="number" min="0" inputmode="numeric" value="${num(r.quantity) || ""}" placeholder="٠" aria-label="الكمية">`
-      : `<span class="txt amt num" title="الكمية يحددها المسؤول">${num(r.quantity) ? fmt(r.quantity) : "—"}</span>`;
+    // خانة لكل نوع: المسلَّم (قابل للتعديل) / الكمية المخصصة
+    const qty = (k) => `<div class="qpair" title="المسلَّم / المخصص (${k.label})">
+      <input class="cell amt dq num" data-f="${k.d}" type="number" min="0" inputmode="numeric" value="${num(r[k.d]) || ""}" placeholder="٠" aria-label="المسلَّم ${k.label}">
+      <span class="of num">/${num(r[k.q]) ? fmt(r[k.q]) : "—"}</span></div>`;
     return `<tr class="row ${cls}" data-id="${r.id}">
       <td class="h desk">${fmt(i + 1)}</td>
       <td>
@@ -378,8 +384,8 @@
       </td>
       ${showCat ? `<td class="desk"><span class="typ">${esc(r.category)}</span></td>` : ""}
       <td class="lc">${locCell(r, loc)}</td>
-      <td class="qcell">${qty}</td>
-      <td><input class="cell amt dq num" data-f="delivered_qty" type="number" min="0" inputmode="numeric" value="${num(r.delivered_qty) || ""}" placeholder="٠" aria-label="المسلَّم"></td>
+      <td class="qcell">${qty(KINDS[0])}</td>
+      <td class="qcell">${qty(KINDS[1])}</td>
       <td class="st"><div class="stw">
         <button class="tick ${tick}" type="button" data-tick title="${isDone(r) ? "إلغاء التسليم" : "تم التسليم"}" aria-label="تم التسليم" aria-pressed="${isDone(r)}"><svg><use href="#i-check"/></svg></button>
         <select class="cell only-d" data-f="status" aria-label="حالة التسليم">${STATUSES.map((s) => `<option value="${s}" ${s === r.status ? "selected" : ""}>${ST_SHORT[s]}</option>`).join("")}</select>
@@ -409,17 +415,17 @@
   function statLine(label, list, attrs = "", cls = "row") {
     const done = list.filter(isDone).length, p = pct(done, list.length);
     return `<tr class="${cls}" ${attrs}><td>${esc(label)}</td><td class="num">${fmt(list.length)}</td><td class="num">${fmt(done)}</td>
-      <td class="num">${fmt(sum(list, "quantity"))}</td><td class="num">${fmt(sum(list, "delivered_qty"))}</td>
+      <td class="num">${fmt(sum(list, "delivered_qty"))}<small>/${fmt(sum(list, "quantity"))}</small></td><td class="num">${fmt(sum(list, "delivered_small"))}<small>/${fmt(sum(list, "quantity_small"))}</small></td>
       <td class="num">${fmt(p)}٪<span class="ybar"><i style="width:${p}%"></i></span></td></tr>`;
   }
-  const statHead = (first) => `<thead><tr><th style="width:28%">${first}</th><th>الجهات</th><th>المستلمة</th><th>الكمية</th><th>المسلَّم</th><th style="width:27%">الإنجاز</th></tr></thead>`;
+  const statHead = (first) => `<thead><tr><th style="width:28%">${first}</th><th>الجهات</th><th>المستلمة</th><th title="المسلَّم / المخصص">كبير</th><th title="المسلَّم / المخصص">صغير</th><th style="width:27%">الإنجاز</th></tr></thead>`;
 
   function statsHTML() {
     const rows = state.rows;
     const byLoc = new Map();
     for (const r of rows) { const k = locKey(r) || "بدون موقع"; if (!byLoc.has(k)) byLoc.set(k, []); byLoc.get(k).push(r); }
     return `<div class="stats">
-      <section class="blk"><h2>حسب الفئة</h2><table>${statHead("الفئة")}<tbody>
+      <section class="blk" style="grid-column:1/-1"><h2>حسب الفئة</h2><table>${statHead("الفئة")}<tbody>
         ${CATS.map((c) => statLine(TABS.find((t) => t.id === c).label, rows.filter((r) => r.category === c), `data-go="${c}"`)).join("")}
         ${statLine("الإجمالي العام", rows, "", "tot")}</tbody></table></section>
       <section class="blk"><h2>حالة التسليم</h2>
@@ -444,26 +450,32 @@
   function normalize(patch, prev) {
     const r = { ...prev, ...patch };
     if ("status" in patch) {
-      if (patch.status === "تم التسليم" && num(r.delivered_qty) < num(r.quantity)) r.delivered_qty = num(r.quantity);
-      if (patch.status === "بانتظار التسليم") r.delivered_qty = 0;
-    } else if ("delivered_qty" in patch || "quantity" in patch) {
-      const d = num(r.delivered_qty), q = num(r.quantity);
+      for (const k of KINDS) {
+        if (patch.status === "تم التسليم" && num(r[k.d]) < num(r[k.q])) r[k.d] = num(r[k.q]);
+        if (patch.status === "بانتظار التسليم") r[k.d] = 0;
+      }
+    } else if (KINDS.some((k) => k.d in patch || k.q in patch)) {
+      const d = totD(r), q = totQ(r);
       if (d === 0) { if (r.status !== "مؤجل") r.status = "بانتظار التسليم"; }
-      else if (q > 0 && d >= q) r.status = "تم التسليم";
+      else if (q > 0 && KINDS.every((k) => num(r[k.d]) >= num(r[k.q]))) r.status = "تم التسليم";
       else r.status = "تم التسليم جزئيًا";
     }
     if ((r.status === "تم التسليم" || r.status === "تم التسليم جزئيًا") && !r.delivered_at) r.delivered_at = today();
     if (r.status === "بانتظار التسليم") r.delivered_at = null;
     const out = {};
-    for (const k of ["quantity", "delivered_qty", "status", "delivered_at"]) if (r[k] !== prev[k]) out[k] = r[k];
+    for (const k of ["quantity", "quantity_small", "delivered_qty", "delivered_small", "status", "delivered_at"]) if (r[k] !== prev[k]) out[k] = r[k];
     return { ...patch, ...out };
   }
   // تجهيز جهة جديدة قبل إضافتها
   function prepNew(d) {
-    const r = { ...d, quantity: num(d.quantity), delivered_qty: num(d.delivered_qty) };
+    const r = { ...d };
+    for (const k of KINDS) { r[k.q] = num(d[k.q]); r[k.d] = num(d[k.d]); }
     if (!STATUSES.includes(r.status)) r.status = STATUSES[0];
-    if (r.status === "تم التسليم" && r.delivered_qty < r.quantity) r.delivered_qty = r.quantity;
-    if (r.status === "بانتظار التسليم") { r.delivered_qty = 0; r.delivered_at = null; }
+    for (const k of KINDS) {
+      if (r.status === "تم التسليم" && r[k.d] < r[k.q]) r[k.d] = r[k.q];
+      if (r.status === "بانتظار التسليم") r[k.d] = 0;
+    }
+    if (r.status === "بانتظار التسليم") r.delivered_at = null;
     if ((r.status === "تم التسليم" || r.status === "تم التسليم جزئيًا") && !r.delivered_at) r.delivered_at = today();
     return r;
   }
@@ -516,7 +528,7 @@
   async function deliverGroup(g) {
     const list = filtered().filter((r) => (locKey(r) || "بدون موقع") === g && !isDone(r));
     if (!list.length || !confirm(`تسجيل تسليم ${list.length} جهة في «${g}» بالكامل؟`)) return;
-    const before = list.map((r) => ({ id: r.id, ...pick(r, ["status", "delivered_qty", "delivered_at"]) }));
+    const before = list.map((r) => ({ id: r.id, ...pick(r, ["status", "delivered_qty", "delivered_small", "delivered_at"]) }));
     try {
       for (const r of list) Object.assign(r, await DB.update(r.id, normalize({ status: "تم التسليم" }, r)));
       DB.log({ recipient: g, action: "تسليم جماعي", details: `${list.length} جهة` }).then(refreshLog);
@@ -533,7 +545,7 @@
 
   /* ---------------- أحداث الورقة ---------------- */
   const sheet = $("#sheet");
-  const LABELS = { name: "تعديل الاسم", type: "تعديل النوع", location: "تعديل الموقع", quantity: "تعديل الكمية", delivered_qty: "تسجيل تسليم", status: "تغيير الحالة", receiver: "تسجيل المستلم", notes: "تعديل الملاحظات" };
+  const LABELS = { name: "تعديل الاسم", type: "تعديل النوع", location: "تعديل الموقع", quantity: "تعديل كمية الكبير", quantity_small: "تعديل كمية الصغير", delivered_qty: "تسليم تقويم كبير", delivered_small: "تسليم تقويم صغير", status: "تغيير الحالة", receiver: "تسجيل المستلم", notes: "تعديل الملاحظات" };
 
   sheet.addEventListener("input", (e) => { if (e.target.id === "q") { state.q = e.target.value; renderList(); } });
   sheet.addEventListener("change", (e) => {
@@ -621,20 +633,23 @@
   $("#ed-status").addEventListener("click", (e) => {
     const b = e.target.closest("[data-s]"); if (!b) return;
     const s = b.dataset.s; setEdStatus(s);
-    const q = num(form.elements.quantity.value);
-    if (s === "تم التسليم" && num(form.elements.delivered_qty.value) < q) form.elements.delivered_qty.value = q;
-    if (s === "بانتظار التسليم") { form.elements.delivered_qty.value = 0; form.elements.delivered_at.value = ""; }
+    for (const k of KINDS) {
+      const q = num(form.elements[k.q].value);
+      if (s === "تم التسليم" && num(form.elements[k.d].value) < q) form.elements[k.d].value = q;
+      if (s === "بانتظار التسليم") form.elements[k.d].value = 0;
+    }
+    if (s === "بانتظار التسليم") form.elements.delivered_at.value = "";
     if ((s === "تم التسليم" || s === "تم التسليم جزئيًا") && !form.elements.delivered_at.value) form.elements.delivered_at.value = today();
   });
   function openEdit(row, preset = {}) {
     state.editingId = row ? row.id : null;
     $("#ed-title").textContent = row ? "تفاصيل الجهة" : "إضافة جهة جديدة";
     $("#ed-del").hidden = !row || !isAdmin(); $("#ed-map").hidden = !row || noLoc(row);
-    form.elements.quantity.readOnly = !!row && !isAdmin();
+    for (const k of KINDS) form.elements[k.q].readOnly = !!row && !isAdmin();
     $("#ed-qhint").hidden = !row || isAdmin();
     $("#ed-err").textContent = "";
     const cat = CATS.includes(state.tab) ? state.tab : CATS[0];
-    const base = row || { category: cat, type: cat, quantity: "", delivered_qty: "", status: STATUSES[0], ...preset };
+    const base = row || { category: cat, type: cat, quantity: "", quantity_small: "", delivered_qty: "", delivered_small: "", status: STATUSES[0], ...preset };
     for (const f of FIELDS) if (form.elements[f]) form.elements[f].value = (f === "location" ? cleanLoc(base[f]) : base[f]) ?? "";
     setEdStatus(base.status || STATUSES[0]);
     if (row) $("#ed-map").href = mapUrl(row);
@@ -647,23 +662,24 @@
     for (const f of FIELDS) if (form.elements[f]) d[f] = form.elements[f].value.trim();
     d.status = state.edStatus;
     if (!state.editingId) d.type = d.category;
-    d.quantity = num(d.quantity); d.delivered_qty = num(d.delivered_qty); d.delivered_at = d.delivered_at || null;
+    for (const f of NUMF) d[f] = num(d[f]);
+    d.delivered_at = d.delivered_at || null;
     if (!d.name) { $("#ed-err").textContent = "اكتب اسم الجهة"; return form.elements.name.focus(); }
 
     if (state.editingId) {
       const prev = state.rows.find((r) => r.id === state.editingId);
-      if (!isAdmin()) d.quantity = num(prev.quantity);
+      if (!isAdmin()) for (const k of KINDS) d[k.q] = num(prev[k.q]);
       const changed = Object.fromEntries(Object.entries(d).filter(([k, v]) => String(v ?? "") !== String((NUMF.has(k) ? num(prev[k]) : prev[k]) ?? "")));
       mEdit.hidden = true;
       if (!Object.keys(changed).length) return;
-      await updateRow(prev.id, changed, { action: "تعديل البيانات", details: `${d.status} · ${fmt(d.delivered_qty)}/${fmt(d.quantity)}` });
+      await updateRow(prev.id, changed, { action: "تعديل البيانات", details: `${d.status} · كبير ${fmt(d.delivered_qty)}/${fmt(d.quantity)} · صغير ${fmt(d.delivered_small)}/${fmt(d.quantity_small)}` });
       return;
     }
     if (state.rows.some((r) => r.name === d.name && r.category === d.category)) { $("#ed-err").textContent = "توجد جهة بنفس الاسم في هذه الفئة"; return; }
     try {
       const rec = await DB.insert(prepNew(d));
       state.rows.push(rec);
-      DB.log({ recipient: rec.name, action: "إضافة جهة", details: `${rec.category} · الكمية ${fmt(rec.quantity)}` }).then(refreshLog);
+      DB.log({ recipient: rec.name, action: "إضافة جهة", details: `${rec.category} · كبير ${fmt(rec.quantity)} · صغير ${fmt(rec.quantity_small)}` }).then(refreshLog);
       mEdit.hidden = true;
       if (CATS.includes(state.tab) && state.tab !== rec.category) setTab(rec.category); else renderAll();
       flash(rec.id, "newr");
@@ -713,14 +729,16 @@
       XLSX.utils.book_append_sheet(wb, ws, name);
       return ws;
     };
-    const line = (l, list) => [l, list.length, list.filter(isDone).length, sum(list, "quantity"), sum(list, "delivered_qty"), Math.max(0, sum(list, "quantity") - sum(list, "delivered_qty"))];
-    add("الإحصائيات", [["الفئة", "عدد الجهات", "المستلمة", "الكمية", "المسلَّم", "المتبقي"],
-      ...CATS.map((c) => line(c, state.rows.filter((r) => r.category === c))), line("الإجمالي العام", state.rows)], [18, 12, 10, 10, 10, 10]);
-    const head = ["م", "اسم الجهة", "التصنيف", "المدينة", "رابط الموقع", "الكمية", "المسلَّم", "حالة التسليم", "المستلم", "تاريخ التسليم", "ملاحظات"];
+    const line = (l, list) => [l, list.length, list.filter(isDone).length,
+      sum(list, "quantity"), sum(list, "delivered_qty"), sum(list, "quantity_small"), sum(list, "delivered_small"),
+      Math.max(0, sum(list, "quantity") - sum(list, "delivered_qty")) + Math.max(0, sum(list, "quantity_small") - sum(list, "delivered_small"))];
+    add("الإحصائيات", [["الفئة", "عدد الجهات", "المستلمة", "كبير", "كبير مسلَّم", "صغير", "صغير مسلَّم", "المتبقي"],
+      ...CATS.map((c) => line(c, state.rows.filter((r) => r.category === c))), line("الإجمالي العام", state.rows)], [18, 12, 10, 8, 10, 8, 10, 10]);
+    const head = ["م", "اسم الجهة", "التصنيف", "المدينة", "رابط الموقع", "كبير", "كبير مسلَّم", "صغير", "صغير مسلَّم", "حالة التسليم", "المستلم", "تاريخ التسليم", "ملاحظات"];
     for (const c of CATS) {
       const list = state.rows.filter((r) => r.category === c);
-      const ws = add(TABS.find((t) => t.id === c).label, [head, ...list.map((r, i) => [i + 1, r.name, r.type, cleanLoc(r.location), mapUrl(r) ? "افتح الموقع" : "", num(r.quantity), num(r.delivered_qty), r.status, r.receiver, r.delivered_at || "", r.notes])],
-        [5, 40, 20, 12, 14, 8, 8, 16, 18, 13, 30]);
+      const ws = add(TABS.find((t) => t.id === c).label, [head, ...list.map((r, i) => [i + 1, r.name, r.type, cleanLoc(r.location), mapUrl(r) ? "افتح الموقع" : "", num(r.quantity), num(r.delivered_qty), num(r.quantity_small), num(r.delivered_small), r.status, r.receiver, r.delivered_at || "", r.notes])],
+        [5, 40, 20, 12, 14, 7, 9, 7, 9, 16, 18, 13, 30]);
       list.forEach((r, i) => { const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c: 4 })]; if (cell) cell.l = { Target: mapUrl(r) }; });
     }
     add("سجل العمليات", [["الوقت", "العملية", "الجهة", "التفاصيل"], ...state.log.map((l) => [fmtDT(l.created_at), l.action, l.recipient, l.details])], [20, 16, 40, 30]);
@@ -746,7 +764,7 @@
         if (hi < 0) continue;
         const h = aoa[hi].map((c) => String(c).trim()), col = (re) => h.findIndex((c) => re.test(c));
         const ci = { name: col(/^اسم (الجهة|المستشفى)/), type: col(/التصنيف|نوع/), sector: col(/القطاع/), spec: col(/التخصص/),
-          city: col(/المدينة|موقع الجهة/), link: col(/رابط/), q: col(/الكمية/), st: col(/حالة/), notes: col(/ملاحظات/) };
+          city: col(/المدينة|موقع الجهة/), link: col(/رابط/), q: col(/^كبير$|^الكمية/), qs: col(/^صغير$/), st: col(/حالة/), notes: col(/ملاحظات/) };
         const range = XLSX.utils.decode_range(ws["!ref"]);
         aoa.slice(hi + 1).forEach((r, k) => {
           const name = String(r[ci.name] || "").trim(); if (!name) return;
@@ -756,7 +774,7 @@
           const link = String(lc?.l?.Target || nc?.l?.Target || (isLink(at(ci.link)) ? at(ci.link) : "")).replace(/&amp;/g, "&");
           const st = at(ci.st);
           found.push({ category: cat, name, type: at(ci.type) || [at(ci.sector), at(ci.spec)].filter(Boolean).join(" · "),
-            quantity: ci.q >= 0 ? num(r[ci.q]) : 0, status: STATUSES.includes(st) ? st : STATUSES[0],
+            quantity: ci.q >= 0 ? num(r[ci.q]) : 0, quantity_small: ci.qs >= 0 ? num(r[ci.qs]) : 0, status: STATUSES.includes(st) ? st : STATUSES[0],
             location: at(ci.city), map_url: isLink(link) ? link : "", notes: at(ci.notes) });
         });
       }
@@ -767,7 +785,7 @@
         if (!ex) fresh.push(f);
         else {
           const p = {};
-          if (f.quantity && f.quantity !== num(ex.quantity)) p.quantity = f.quantity;
+          for (const k of ["quantity", "quantity_small"]) if (f[k] && f[k] !== num(ex[k])) p[k] = f[k];
           if (f.map_url && f.map_url !== (ex.map_url || "")) p.map_url = f.map_url;
           if (Object.keys(p).length) qUpd.push([ex, p]);
         }
@@ -775,7 +793,7 @@
       if (!fresh.length && !qUpd.length) { msg.textContent = `وجدت ${fmt(found.length)} جهة، ولا يوجد جديد أو تغيير.`; return; }
       msg.textContent = `جارٍ الحفظ…`;
       for (const f of fresh) state.rows.push(await DB.insert(prepNew(f)));
-      for (const [ex, p] of qUpd) Object.assign(ex, await DB.update(ex.id, "quantity" in p ? normalize(p, ex) : p));
+      for (const [ex, p] of qUpd) Object.assign(ex, await DB.update(ex.id, ("quantity" in p || "quantity_small" in p) ? normalize(p, ex) : p));
       DB.log({ recipient: file.name, action: "استيراد من Excel", details: `${fresh.length} جهة جديدة · ${qUpd.length} جهة محدَّثة` }).then(refreshLog);
       renderAll();
       msg.textContent = `✓ أُضيفت ${fmt(fresh.length)} جهة جديدة، وحُدِّثت بيانات ${fmt(qUpd.length)} جهة.`;

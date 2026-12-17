@@ -78,8 +78,12 @@
       <label class="field"><span>اسم الجهة أو المستفيد *</span><input name="name" required autocomplete="off"></label>
       <label class="field"><span>الفئة</span><select name="category"><option>الجهات الحكومية</option><option>الشركات الكبرى</option><option>المستشفيات</option></select></label>
       <div class="row2">
-        <label class="field"><span>الكمية المخططة <small id="ed-qhint" class="qhint">(يحددها المسؤول)</small></span><input name="quantity" type="number" min="0" inputmode="numeric"></label>
-        <label class="field"><span>الكمية المسلَّمة</span><input name="delivered_qty" type="number" min="0" inputmode="numeric"></label>
+        <label class="field"><span>كبير — المخصص <small id="ed-qhint" class="qhint">(يحدده المسؤول)</small></span><input name="quantity" type="number" min="0" inputmode="numeric"></label>
+        <label class="field"><span>كبير — المسلَّم</span><input name="delivered_qty" type="number" min="0" inputmode="numeric"></label>
+      </div>
+      <div class="row2">
+        <label class="field"><span>صغير — المخصص</span><input name="quantity_small" type="number" min="0" inputmode="numeric"></label>
+        <label class="field"><span>صغير — المسلَّم</span><input name="delivered_small" type="number" min="0" inputmode="numeric"></label>
       </div>
       <div class="field"><span>حالة التسليم</span><div class="seg stseg" id="ed-status" role="group"></div></div>
       <div class="row2">
