@@ -76,16 +76,17 @@
     <div class="mh"><h2 id="ed-title">إضافة جهة</h2><button class="ico" type="button" data-close aria-label="إغلاق">✕</button></div>
     <form id="ed-form" novalidate>
       <label class="field"><span>اسم الجهة أو المستفيد *</span><input name="name" required autocomplete="off"></label>
-      <label class="field"><span>الفئة</span><select name="category"><option>حكومي</option><option>خاص</option><option>أفراد</option></select></label>
+      <label class="field"><span>الفئة</span><select name="category"><option>الجهات الحكومية</option><option>الشركات الكبرى</option><option>المستشفيات</option></select></label>
       <div class="row2">
         <label class="field"><span>الكمية المخططة <small id="ed-qhint" class="qhint">(يحددها المسؤول)</small></span><input name="quantity" type="number" min="0" inputmode="numeric"></label>
         <label class="field"><span>الكمية المسلَّمة</span><input name="delivered_qty" type="number" min="0" inputmode="numeric"></label>
       </div>
       <div class="field"><span>حالة التسليم</span><div class="seg stseg" id="ed-status" role="group"></div></div>
       <div class="row2">
-        <label class="field"><span>الموقع</span><input name="location" list="dl-loc" autocomplete="off" placeholder="مثال: أبها — أو الصق رابط خرائط Google"></label>
+        <label class="field"><span>المدينة / الموقع</span><input name="location" list="dl-loc" autocomplete="off" placeholder="مثال: أبها"></label>
         <label class="field"><span>تاريخ التسليم</span><input name="delivered_at" type="date"></label>
       </div>
+      <label class="field"><span>رابط الموقع في خرائط Google</span><input name="map_url" type="url" dir="ltr" autocomplete="off" placeholder="https://maps.app.goo.gl/…"></label>
       <label class="field"><span>اسم المستلم</span><input name="receiver" autocomplete="off"></label>
       <label class="field"><span>ملاحظات</span><input name="notes" autocomplete="off"></label>
       <p class="err" id="ed-err"></p>
@@ -102,7 +103,7 @@
 <div class="mback" id="m-import" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="imp-title">
     <div class="mh"><h2 id="imp-title">استيراد من ملف Excel</h2><button class="ico" type="button" data-close aria-label="إغلاق">✕</button></div>
-    <label class="drop" for="imp-file"><strong>اختر ملف Excel</strong><span>يقرأ أوراق «حكومي» و«خاص» و«الموظفون والأفراد» بنفس أعمدة ملف الخطة: يضيف الجهات الجديدة، ويحدّث الكميات للجهات الموجودة.</span></label>
+    <label class="drop" for="imp-file"><strong>اختر ملف Excel</strong><span>يقرأ أوراق «الجهات الحكومية» و«الشركات الكبرى» و«المستشفيات» بنفس أعمدة دليل الجهات: يضيف الجهات الجديدة، ويحدّث الكميات والروابط للجهات الموجودة.</span></label>
     <input type="file" id="imp-file" accept=".xlsx,.xls" hidden>
     <p class="muted" id="imp-msg"></p>
   </div>

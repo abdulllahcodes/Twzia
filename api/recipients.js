@@ -1,7 +1,7 @@
 // /api/recipients — قائمة الجهات: عرض، إضافة، تعديل، حذف
 const { handler, clean, send, httpError, isAdmin } = require("../lib/db");
 
-const COLS = "id, category, name, type, quantity, delivered_qty, status, location, receiver, to_char(delivered_at, 'YYYY-MM-DD') as delivered_at, notes, created_at, updated_at";
+const COLS = "id, category, name, type, quantity, delivered_qty, status, location, map_url, receiver, to_char(delivered_at, 'YYYY-MM-DD') as delivered_at, notes, created_at, updated_at";
 
 module.exports = handler(async ({ req, res, db, query, body }) => {
   const id = query.id ? parseInt(query.id, 10) : null;
@@ -15,10 +15,10 @@ module.exports = handler(async ({ req, res, db, query, body }) => {
     const r = clean(await body());
     if (!r.name || !r.category) throw httpError(400, "الاسم والفئة مطلوبان");
     const { rows } = await db.query(
-      `insert into recipients (category, name, type, quantity, delivered_qty, status, location, receiver, delivered_at, notes)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning ${COLS}`,
+      `insert into recipients (category, name, type, quantity, delivered_qty, status, location, map_url, receiver, delivered_at, notes)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${COLS}`,
       [r.category, r.name, r.type || "", r.quantity || 0, r.delivered_qty || 0, r.status || "بانتظار التسليم",
-       r.location || "", r.receiver || "", r.delivered_at || null, r.notes || ""]
+       r.location || "", r.map_url || "", r.receiver || "", r.delivered_at || null, r.notes || ""]
     );
     return send(res, 201, fix(rows[0]));
   }

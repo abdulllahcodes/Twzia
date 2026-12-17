@@ -9,18 +9,18 @@
   const ST_SHORT = { "بانتظار التسليم": "بانتظار", "تم التسليم جزئيًا": "جزئي", "تم التسليم": "مُسلَّم", "مؤجل": "مؤجل" };
   const ST_CLASS = { "تم التسليم": "done", "تم التسليم جزئيًا": "part", "مؤجل": "late" };
   const ST_COLOR = { "بانتظار التسليم": "var(--grid)", "تم التسليم جزئيًا": "var(--warn)", "تم التسليم": "var(--in)", "مؤجل": "var(--out)" };
-  const CATS = ["حكومي", "خاص", "أفراد"];
+  const CATS = ["الجهات الحكومية", "الشركات الكبرى", "المستشفيات"];
   const TABS = [
     { id: "all", label: "الكل" },
-    { id: "حكومي", label: "حكومي" },
-    { id: "خاص", label: "خاص" },
-    { id: "أفراد", label: "الموظفون والأفراد" },
+    { id: "الجهات الحكومية", label: "الجهات الحكومية" },
+    { id: "الشركات الكبرى", label: "الشركات الكبرى" },
+    { id: "المستشفيات", label: "المستشفيات" },
     { sep: true },
     { id: "stats", label: "الإحصائيات" },
     { id: "log", label: "السجل" },
   ];
   const SCALES = ["xxs", "xs", "s", "m", "l", "xl"];
-  const FIELDS = ["category", "name", "type", "quantity", "delivered_qty", "status", "location", "receiver", "delivered_at", "notes"];
+  const FIELDS = ["category", "name", "type", "quantity", "delivered_qty", "status", "location", "map_url", "receiver", "delivered_at", "notes"];
   const SPECIAL = { noloc: "بدون موقع", noqty: "بدون كمية" };
   const NUMF = new Set(["quantity", "delivered_qty"]);
 
@@ -35,11 +35,11 @@
   const sum = (list, f) => list.reduce((s, r) => s + num(r[f]), 0);
   const isDone = (r) => r.status === "تم التسليم";
   const cleanLoc = (l) => (l || "").replace(/\s*\(للتأكيد\)/g, "").replace(/\s*[–-]?\s*ابحث في الخريطة\s*/g, "").trim();
-  const noLoc = (r) => !cleanLoc(r.location);
-  // رابط ملصوق من خرائط Google يُستخدم كما هو؛ وإلا نفتح الاتجاهات إلى «اسم الجهة، الموقع»
+  // رابط الجهة في خرائط Google (من الدليل) يُستخدم أولاً؛ وإلا رابط ملصوق في الموقع؛ وإلا الاتجاهات إلى «اسم الجهة، المدينة»
   const isLink = (l) => /^https?:\/\//i.test((l || "").trim());
+  const noLoc = (r) => !cleanLoc(r.location) && !isLink(r.map_url);
   const locKey = (r) => (isLink(r.location) ? "موقع محدد بالرابط" : cleanLoc(r.location));
-  const mapUrl = (r) => isLink(r.location) ? r.location.trim()
+  const mapUrl = (r) => isLink(r.map_url) ? r.map_url.trim() : isLink(r.location) ? r.location.trim()
     : "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(`${r.name}، ${cleanLoc(r.location) || "منطقة عسير"}`);
   const pick = (r, keys) => Object.fromEntries(keys.map((k) => [k, r[k] ?? null]));
   const isMobile = () => matchMedia("(max-width:900px)").matches;
@@ -51,7 +51,8 @@
   /* ---------------- طبقة البيانات ---------------- */
   // وضع تجريبي: الحفظ في المتصفح
   function makeLocalStore() {
-    const K_R = "taq2027_recipients", K_A = "taq2027_activity";
+    const K_R = "taq2027v2_recipients", K_A = "taq2027v2_activity";
+    ["taq2027_recipients", "taq2027_activity"].forEach((k) => localStorage.removeItem(k));
     const read = (k) => JSON.parse(localStorage.getItem(k) || "null");
     const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     if (!read(K_R)) {
@@ -393,13 +394,13 @@
 
   // خانة الموقع: إن وُجد فالنقر يفتح الاتجاهات في خرائط Google، وإلا خانة لإضافته
   function locCell(r, loc, editing = false) {
-    if (!loc || editing) {
+    if ((!loc && !isLink(r.map_url)) || editing) {
       return `<div class="loccell ${loc ? "" : "empty-loc"}">
         <input class="cell" data-f="location" value="${esc(loc)}" list="dl-loc" placeholder="＋ أضف الموقع" aria-label="الموقع"></div>`;
     }
     return `<div class="loccell">
       <a class="locgo" href="${esc(mapUrl(r))}" target="_blank" rel="noopener" title="اذهب إلى الموقع في خرائط Google">
-        <svg class="i"><use href="#i-pin"/></svg><span>${esc(isLink(loc) ? "موقع محدد" : loc)}</span></a>
+        <svg class="i"><use href="#i-pin"/></svg><span>${esc(!loc ? "على الخريطة" : isLink(loc) ? "موقع محدد" : loc)}</span></a>
       <button class="locedit" type="button" data-editloc title="تعديل الموقع" aria-label="تعديل الموقع"><svg class="i"><use href="#i-edit"/></svg></button>
     </div>`;
   }
@@ -632,7 +633,7 @@
     form.elements.quantity.readOnly = !!row && !isAdmin();
     $("#ed-qhint").hidden = !row || isAdmin();
     $("#ed-err").textContent = "";
-    const cat = CATS.includes(state.tab) ? state.tab : "حكومي";
+    const cat = CATS.includes(state.tab) ? state.tab : CATS[0];
     const base = row || { category: cat, type: cat, quantity: "", delivered_qty: "", status: STATUSES[0], ...preset };
     for (const f of FIELDS) if (form.elements[f]) form.elements[f].value = (f === "location" ? cleanLoc(base[f]) : base[f]) ?? "";
     setEdStatus(base.status || STATUSES[0]);
@@ -710,15 +711,17 @@
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws["!cols"] = widths.map((w) => ({ wch: w })); ws["!views"] = [{ RTL: true }];
       XLSX.utils.book_append_sheet(wb, ws, name);
+      return ws;
     };
     const line = (l, list) => [l, list.length, list.filter(isDone).length, sum(list, "quantity"), sum(list, "delivered_qty"), Math.max(0, sum(list, "quantity") - sum(list, "delivered_qty"))];
     add("الإحصائيات", [["الفئة", "عدد الجهات", "المستلمة", "الكمية", "المسلَّم", "المتبقي"],
       ...CATS.map((c) => line(c, state.rows.filter((r) => r.category === c))), line("الإجمالي العام", state.rows)], [18, 12, 10, 10, 10, 10]);
-    const head = ["#", "اسم الجهة أو المستفيد", "نوع الجهة أو المستفيد", "الكمية", "المسلَّم", "حالة التسليم", "موقع الجهة", "المستلم", "تاريخ التسليم", "ملاحظات"];
+    const head = ["م", "اسم الجهة", "التصنيف", "المدينة", "رابط الموقع", "الكمية", "المسلَّم", "حالة التسليم", "المستلم", "تاريخ التسليم", "ملاحظات"];
     for (const c of CATS) {
       const list = state.rows.filter((r) => r.category === c);
-      add(TABS.find((t) => t.id === c).label, [head, ...list.map((r, i) => [i + 1, r.name, r.type, num(r.quantity), num(r.delivered_qty), r.status, r.location, r.receiver, r.delivered_at || "", r.notes])],
-        [5, 40, 18, 8, 8, 16, 26, 18, 13, 30]);
+      const ws = add(TABS.find((t) => t.id === c).label, [head, ...list.map((r, i) => [i + 1, r.name, r.type, cleanLoc(r.location), mapUrl(r) ? "افتح الموقع" : "", num(r.quantity), num(r.delivered_qty), r.status, r.receiver, r.delivered_at || "", r.notes])],
+        [5, 40, 20, 12, 14, 8, 8, 16, 18, 13, 30]);
+      list.forEach((r, i) => { const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c: 4 })]; if (cell) cell.l = { Target: mapUrl(r) }; });
     }
     add("سجل العمليات", [["الوقت", "العملية", "الجهة", "التفاصيل"], ...state.log.map((l) => [fmtDT(l.created_at), l.action, l.recipient, l.details])], [20, 16, 40, 30]);
     XLSX.writeFile(wb, `taqweem-2027-${today()}.xlsx`);
@@ -733,36 +736,49 @@
     msg.textContent = "جارٍ القراءة…";
     try {
       const wb = XLSX.read(await file.arrayBuffer());
-      const map = { "حكومي": "حكومي", "خاص": "خاص", "الموظفون والأفراد": "أفراد", "أفراد": "أفراد" };
       const found = [];
       for (const sn of wb.SheetNames) {
-        const cat = map[sn.trim()]; if (!cat) continue;
-        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "" });
-        const hi = aoa.findIndex((r) => r.some((c) => String(c).includes("اسم الجهة")));
+        const cat = CATS.find((c) => sn.trim() === c) || { "حكومي": CATS[0], "خاص": CATS[1], "الشركات": CATS[1], "مستشفيات": CATS[2] }[sn.trim()];
+        if (!cat) continue;
+        const ws = wb.Sheets[sn];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false, blankrows: true });
+        const hi = aoa.findIndex((r) => r.some((c) => /^اسم (الجهة|المستشفى)/.test(String(c).trim())));
         if (hi < 0) continue;
-        const h = aoa[hi].map(String), col = (k) => h.findIndex((c) => c.includes(k));
-        const ci = { name: col("اسم الجهة"), type: col("نوع"), q: col("الكمية"), st: col("حالة"), loc: col("موقع") };
-        for (const r of aoa.slice(hi + 1)) {
-          const name = String(r[ci.name] || "").trim(); if (!name) continue;
-          const st = String(ci.st >= 0 ? r[ci.st] : "").trim();
-          found.push({ category: cat, name, type: String(ci.type >= 0 ? r[ci.type] : "").trim(), quantity: ci.q >= 0 ? num(r[ci.q]) : 0,
-            status: STATUSES.includes(st) ? st : STATUSES[0], location: ci.loc >= 0 ? String(r[ci.loc] || "").trim() : "" });
-        }
+        const h = aoa[hi].map((c) => String(c).trim()), col = (re) => h.findIndex((c) => re.test(c));
+        const ci = { name: col(/^اسم (الجهة|المستشفى)/), type: col(/التصنيف|نوع/), sector: col(/القطاع/), spec: col(/التخصص/),
+          city: col(/المدينة|موقع الجهة/), link: col(/رابط/), q: col(/الكمية/), st: col(/حالة/), notes: col(/ملاحظات/) };
+        const range = XLSX.utils.decode_range(ws["!ref"]);
+        aoa.slice(hi + 1).forEach((r, k) => {
+          const name = String(r[ci.name] || "").trim(); if (!name) return;
+          const at = (i) => (i >= 0 ? String(r[i] ?? "").trim() : "");
+          const lc = ci.link >= 0 ? ws[XLSX.utils.encode_cell({ r: range.s.r + hi + 1 + k, c: range.s.c + ci.link })] : null;
+          const nc = ws[XLSX.utils.encode_cell({ r: range.s.r + hi + 1 + k, c: range.s.c + ci.name })];
+          const link = String(lc?.l?.Target || nc?.l?.Target || (isLink(at(ci.link)) ? at(ci.link) : "")).replace(/&amp;/g, "&");
+          const st = at(ci.st);
+          found.push({ category: cat, name, type: at(ci.type) || [at(ci.sector), at(ci.spec)].filter(Boolean).join(" · "),
+            quantity: ci.q >= 0 ? num(r[ci.q]) : 0, status: STATUSES.includes(st) ? st : STATUSES[0],
+            location: at(ci.city), map_url: isLink(link) ? link : "", notes: at(ci.notes) });
+        });
       }
-      if (!found.length) { msg.textContent = "لم أجد أوراق «حكومي» أو «خاص» أو «الموظفون والأفراد» في الملف."; return; }
+      if (!found.length) { msg.textContent = "لم أجد أوراق «الجهات الحكومية» أو «الشركات الكبرى» أو «المستشفيات» في الملف."; return; }
       const fresh = [], qUpd = [];
       for (const f of found) {
         const ex = state.rows.find((r) => r.name === f.name && r.category === f.category);
         if (!ex) fresh.push(f);
-        else if (f.quantity && f.quantity !== num(ex.quantity)) qUpd.push([ex, f.quantity]);
+        else {
+          const p = {};
+          if (f.quantity && f.quantity !== num(ex.quantity)) p.quantity = f.quantity;
+          if (f.map_url && f.map_url !== (ex.map_url || "")) p.map_url = f.map_url;
+          if (Object.keys(p).length) qUpd.push([ex, p]);
+        }
       }
-      if (!fresh.length && !qUpd.length) { msg.textContent = `وجدت ${fmt(found.length)} جهة، ولا يوجد جديد أو كميات مختلفة.`; return; }
+      if (!fresh.length && !qUpd.length) { msg.textContent = `وجدت ${fmt(found.length)} جهة، ولا يوجد جديد أو تغيير.`; return; }
       msg.textContent = `جارٍ الحفظ…`;
       for (const f of fresh) state.rows.push(await DB.insert(prepNew(f)));
-      for (const [ex, q] of qUpd) Object.assign(ex, await DB.update(ex.id, normalize({ quantity: q }, ex)));
-      DB.log({ recipient: file.name, action: "استيراد من Excel", details: `${fresh.length} جهة جديدة · ${qUpd.length} كمية محدَّثة` }).then(refreshLog);
+      for (const [ex, p] of qUpd) Object.assign(ex, await DB.update(ex.id, "quantity" in p ? normalize(p, ex) : p));
+      DB.log({ recipient: file.name, action: "استيراد من Excel", details: `${fresh.length} جهة جديدة · ${qUpd.length} جهة محدَّثة` }).then(refreshLog);
       renderAll();
-      msg.textContent = `✓ أُضيفت ${fmt(fresh.length)} جهة جديدة، وحُدِّثت كمية ${fmt(qUpd.length)} جهة.`;
+      msg.textContent = `✓ أُضيفت ${fmt(fresh.length)} جهة جديدة، وحُدِّثت بيانات ${fmt(qUpd.length)} جهة.`;
     } catch (err) { console.error(err); msg.textContent = "تعذّر قراءة الملف: " + (err.message || err); }
   });
 
