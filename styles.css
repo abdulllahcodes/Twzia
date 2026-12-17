@@ -11,6 +11,7 @@
   --bg:#0f1513; --paper:#161e1b; --grid:#27332e; --head:#1c2622; --ink:#e6eeea; --muted:#94a39c;
   --accent:#5cc897; --accent-ink:#0b1f15; --accent-soft:#1b3328; --in:#4cc79c; --out:#f0806b; --warn:#e6b450; --link:#8b9cf5;
   --done:#173226; --late:#3a1f1a; --part:#33291a; --scrim:rgb(0 0 0 / .6); color-scheme:dark}}
+:root[data-scale="xxs"]{--fs:11px;--rowh:26px}
 :root[data-scale="xs"]{--fs:12px;--rowh:28px}
 :root[data-scale="s"]{--fs:13px;--rowh:31px}
 :root[data-scale="l"]{--fs:15.5px;--rowh:38px}
@@ -23,7 +24,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);fo
   padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.3}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 svg.i{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -46,6 +47,12 @@ svg.i{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-
 .conn{font-size:.74em;color:var(--muted);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .conn::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--warn)}
 .conn.online::before{background:var(--in)}
+.adminb{font-size:.72em;font-weight:600;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--gold) 25%,var(--paper));border:1px solid var(--gold);white-space:nowrap}
+.txt{padding:0 8px;display:block;overflow:hidden;text-overflow:ellipsis}
+.txt.amt{font-family:var(--f-display);font-weight:600;text-align:center;color:var(--ink)}
+.qhint{font-size:.85em;color:var(--warn)}
+input[readonly]{opacity:.65;cursor:not-allowed}
+.loccell.empty-loc input::placeholder{color:var(--accent);opacity:.85;font-weight:500}
 .seg{display:flex;background:var(--paper);border:1px solid var(--grid);border-radius:10px;padding:3px;gap:3px;flex:none}
 .seg button{border:0;background:transparent;padding:3px 10px;border-radius:7px;font-size:.84em;color:var(--muted);white-space:nowrap}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
@@ -155,6 +162,8 @@ tr.done .stw select{color:var(--in)} tr.part .stw select{color:var(--warn)} tr.l
 .typ{font-size:.74em;padding:1px 8px;border-radius:99px;background:var(--head);border:1px solid var(--grid);color:var(--muted);margin:0 6px}
 .del{border:0;background:transparent;color:var(--muted);width:100%;height:100%;display:grid;place-items:center;opacity:.35;padding:0}
 .del svg{width:.95em;height:.95em}
+.acts{display:flex;height:100%}
+.acts .del{flex:1}
 tr.row:hover .del,.del:focus{opacity:1}
 .del:hover{color:var(--out)}
 .del.ask{opacity:1;color:#fff;background:var(--out);font-size:.72em;font-weight:600}
@@ -178,7 +187,7 @@ tr.row.newr{animation:newrow 1.2s ease}
 @keyframes newrow{0%{background:color-mix(in srgb,var(--accent) 22%,transparent);transform:translateY(-3px)}}
 
 /* أعمدة الجدول */
-.c-h{width:34px} .c-typ{width:9%} .c-loc{width:14%} .c-q{width:6.5%} .c-st{width:13%} .c-rcv{width:10%} .c-note{width:11%} .c-del{width:32px} .c-cat{width:7%}
+.c-h{width:34px} .c-loc{width:17%} .c-q{width:7.5%} .c-st{width:14%} .c-note{width:16%} .c-act{width:36px} .admin .c-act{width:64px} .c-cat{width:8%}
 
 /* ===== الإحصائيات ===== */
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;align-items:start}
@@ -254,8 +263,7 @@ input[type=date]{direction:ltr;text-align:right}
 
 /* ===== شاشات متوسطة ===== */
 @media (max-width:1180px) and (min-width:901px){
-  .c-rcv{display:none} td.rcv{display:none}
-  .c-typ{width:13%}
+  .c-note{width:13%} .c-loc{width:18%}
 }
 
 /* ===== الجوال ===== */
@@ -263,8 +271,7 @@ input[type=date]{direction:ltr;text-align:right}
   :root{--rowh:44px;--sp:8px}
   .app{gap:6px;padding-block:8px 0;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
   .brand h1{font-size:1em}
-  .brand small,.conn span,.top-fsz,.dsk-word{display:none}
-  .menu .mrow{display:flex}
+  .brand small,.conn span,.dsk-word,.brand .bt{display:none}
   .conn{font-size:0;gap:0}
   .seg button{padding:3px 7px;min-height:30px}
   .fsz button{min-width:30px}
@@ -286,10 +293,13 @@ input[type=date]{direction:ltr;text-align:right}
   span.only-m{display:inline!important}
   .mob{display:table-cell}
   th.mob,td.mob{display:table-cell}
-  .c-q{width:17%} .c-st{width:48px} .c-more{width:34px}
+  .c-name{width:34%} .c-loc{width:auto} .c-q{width:13%} .c-st{width:44px}
+  .loccell input{font-size:.86em;padding:0 5px}
+  td input.cell.amt,td .txt.amt{padding:0 2px}
   td.st{padding:0;text-align:center}
   .stw{justify-content:center}
   .tick{width:30px;height:30px}
+  :root[data-scale="xxs"]{--rowh:36px} :root[data-scale="xs"]{--rowh:38px} :root[data-scale="s"]{--rowh:41px} :root[data-scale="l"]{--rowh:48px} :root[data-scale="xl"]{--rowh:52px}
   .blk h2{flex-wrap:wrap;padding:6px 10px;row-gap:2px;white-space:normal;cursor:pointer}
   .blk h2 .gsum{order:10;flex-basis:100%}
   .fold{display:grid}
@@ -315,7 +325,7 @@ input[type=date]{direction:ltr;text-align:right}
 @media print{
   html,body{height:auto;overflow:visible;background:#fff;font-size:11px}
   .app{height:auto;display:block;padding:0}
-  .seg,.menu-w,.fab,.tabs,.alerts,.fbar,.c-del,td.del-c,.addline,.toast,.conn,.maplink,.c-more,td.mob{display:none!important}
+  .seg,.menu-w,.fab,.tabs,.alerts,.fbar,.c-act,td.del-c,.addline,.toast,.conn,.maplink,.c-more,td.mob{display:none!important}
   .sheet{overflow:visible;border:0;padding:0}
   .stick{position:static}
   .sum{margin-bottom:10px}

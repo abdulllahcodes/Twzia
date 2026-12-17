@@ -22,7 +22,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -62,7 +62,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "حكومي",
@@ -70,7 +70,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -94,7 +94,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -102,7 +102,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -110,7 +110,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -166,7 +166,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -230,7 +230,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -246,7 +246,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -262,7 +262,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -270,7 +270,7 @@ window.SEED_DATA = [
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -326,7 +326,7 @@ window.SEED_DATA = [
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها – ابحث في الخريطة"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -334,7 +334,7 @@ window.SEED_DATA = [
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -382,7 +382,7 @@ window.SEED_DATA = [
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -390,7 +390,7 @@ window.SEED_DATA = [
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -398,7 +398,7 @@ window.SEED_DATA = [
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -438,7 +438,7 @@ window.SEED_DATA = [
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -502,7 +502,7 @@ window.SEED_DATA = [
   "type": "شركات بأغلبية حكومية",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -550,7 +550,7 @@ window.SEED_DATA = [
   "type": "غير ربحي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -566,7 +566,7 @@ window.SEED_DATA = [
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -574,7 +574,7 @@ window.SEED_DATA = [
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -590,7 +590,7 @@ window.SEED_DATA = [
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -598,7 +598,7 @@ window.SEED_DATA = [
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -606,7 +606,7 @@ window.SEED_DATA = [
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ضواحي أبها والخميس – ابحث في الخريطة"
+  "location": "ضواحي أبها والخميس"
  },
  {
   "category": "خاص",
@@ -614,7 +614,7 @@ window.SEED_DATA = [
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -622,7 +622,7 @@ window.SEED_DATA = [
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "أفراد",

@@ -25,6 +25,7 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5v-6h14v6h-2M8 14h8v6H8z"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 2 2m-4 0 1.5 1.5"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 18 9 6l5 12M6 14h6M15 18l2.5-6 2.5 6"/></symbol>
 </svg>
 
@@ -36,6 +37,7 @@
     </div>
     <div class="spacer"></div>
     <span class="conn" id="conn" title=""></span>
+    <span class="adminb" id="admin-badge" hidden>مسؤول</span>
     <div class="seg" role="group" aria-label="طريقة العرض" id="mode">
       <button type="button" data-m="flat" aria-pressed="true">قائمة<span class="dsk-word"> واحدة</span></button>
       <button type="button" data-m="grouped" aria-pressed="false"><span class="dsk-word">حسب </span>الموقع</button>
@@ -52,6 +54,9 @@
         <hr>
         <button type="button" role="menuitem" id="export"><svg class="i"><use href="#i-down"/></svg>تصدير إلى Excel</button>
         <button type="button" role="menuitem" id="import-open"><svg class="i"><use href="#i-up"/></svg>استيراد جهات من ملف Excel</button>
+        <hr>
+        <button type="button" role="menuitem" id="admin-toggle"></button>
+        <hr>
         <button type="button" role="menuitem" id="print"><svg class="i"><use href="#i-print"/></svg>طباعة الورقة الحالية</button>
       </div>
     </div>
@@ -71,17 +76,14 @@
     <div class="mh"><h2 id="ed-title">إضافة جهة</h2><button class="ico" type="button" data-close aria-label="إغلاق">✕</button></div>
     <form id="ed-form" novalidate>
       <label class="field"><span>اسم الجهة أو المستفيد *</span><input name="name" required autocomplete="off"></label>
+      <label class="field"><span>الفئة</span><select name="category"><option>حكومي</option><option>خاص</option><option>أفراد</option></select></label>
       <div class="row2">
-        <label class="field"><span>الفئة</span><select name="category"><option>حكومي</option><option>خاص</option><option>أفراد</option></select></label>
-        <label class="field"><span>النوع</span><input name="type" list="dl-type" autocomplete="off"></label>
-      </div>
-      <div class="row2">
-        <label class="field"><span>الكمية المخططة</span><input name="quantity" type="number" min="0" inputmode="numeric"></label>
+        <label class="field"><span>الكمية المخططة <small id="ed-qhint" class="qhint">(يحددها المسؤول)</small></span><input name="quantity" type="number" min="0" inputmode="numeric"></label>
         <label class="field"><span>الكمية المسلَّمة</span><input name="delivered_qty" type="number" min="0" inputmode="numeric"></label>
       </div>
       <div class="field"><span>حالة التسليم</span><div class="seg stseg" id="ed-status" role="group"></div></div>
       <div class="row2">
-        <label class="field"><span>الموقع</span><input name="location" list="dl-loc" autocomplete="off"></label>
+        <label class="field"><span>الموقع</span><input name="location" list="dl-loc" autocomplete="off" placeholder="مثال: أبها"></label>
         <label class="field"><span>تاريخ التسليم</span><input name="delivered_at" type="date"></label>
       </div>
       <label class="field"><span>اسم المستلم</span><input name="receiver" autocomplete="off"></label>
@@ -100,7 +102,7 @@
 <div class="mback" id="m-import" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="imp-title">
     <div class="mh"><h2 id="imp-title">استيراد من ملف Excel</h2><button class="ico" type="button" data-close aria-label="إغلاق">✕</button></div>
-    <label class="drop" for="imp-file"><strong>اختر ملف Excel</strong><span>يقرأ أوراق «حكومي» و«خاص» و«الموظفون والأفراد» بنفس أعمدة ملف الخطة. الجهات الموجودة مسبقاً بنفس الاسم تُتجاهل.</span></label>
+    <label class="drop" for="imp-file"><strong>اختر ملف Excel</strong><span>يقرأ أوراق «حكومي» و«خاص» و«الموظفون والأفراد» بنفس أعمدة ملف الخطة: يضيف الجهات الجديدة، ويحدّث الكميات للجهات الموجودة.</span></label>
     <input type="file" id="imp-file" accept=".xlsx,.xls" hidden>
     <p class="muted" id="imp-msg"></p>
   </div>

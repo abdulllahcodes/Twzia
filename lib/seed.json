@@ -21,7 +21,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -61,7 +61,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "حكومي",
@@ -69,7 +69,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -93,7 +93,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -101,7 +101,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -109,7 +109,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -165,7 +165,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -229,7 +229,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -245,7 +245,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -261,7 +261,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "حكومي",
@@ -269,7 +269,7 @@
   "type": "حكومي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -325,7 +325,7 @@
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها – ابحث في الخريطة"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -333,7 +333,7 @@
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -381,7 +381,7 @@
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -389,7 +389,7 @@
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -397,7 +397,7 @@
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -437,7 +437,7 @@
   "type": "خاص",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -501,7 +501,7 @@
   "type": "شركات بأغلبية حكومية",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -549,7 +549,7 @@
   "type": "غير ربحي",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -565,7 +565,7 @@
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -573,7 +573,7 @@
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -589,7 +589,7 @@
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -597,7 +597,7 @@
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "خاص",
@@ -605,7 +605,7 @@
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ضواحي أبها والخميس – ابحث في الخريطة"
+  "location": "ضواحي أبها والخميس"
  },
  {
   "category": "خاص",
@@ -613,7 +613,7 @@
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "أبها (للتأكيد)"
+  "location": "أبها"
  },
  {
   "category": "خاص",
@@ -621,7 +621,7 @@
   "type": "قيد التحقق",
   "quantity": 0,
   "status": "بانتظار التسليم",
-  "location": "ابحث في الخريطة"
+  "location": ""
  },
  {
   "category": "أفراد",

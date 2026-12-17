@@ -19,9 +19,9 @@
     { id: "stats", label: "الإحصائيات" },
     { id: "log", label: "السجل" },
   ];
-  const SCALES = ["xs", "s", "m", "l", "xl"];
+  const SCALES = ["xxs", "xs", "s", "m", "l", "xl"];
   const FIELDS = ["category", "name", "type", "quantity", "delivered_qty", "status", "location", "receiver", "delivered_at", "notes"];
-  const SPECIAL = { noqty: "بدون كمية", locchk: "موقع يحتاج تأكيد" };
+  const SPECIAL = { noloc: "بدون موقع", noqty: "بدون كمية" };
   const NUMF = new Set(["quantity", "delivered_qty"]);
 
   const $ = (s, el = document) => el.querySelector(s);
@@ -34,8 +34,8 @@
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const sum = (list, f) => list.reduce((s, r) => s + num(r[f]), 0);
   const isDone = (r) => r.status === "تم التسليم";
-  const locNeedsCheck = (r) => /للتأكيد|ابحث/.test(r.location || "");
-  const cleanLoc = (l) => (l || "").replace(/\(.*?\)/g, "").replace(/ابحث في الخريطة/g, "").replace(/\s*[–-]\s*$/, "").replace(/^\s*[–-]\s*/, "").trim();
+  const cleanLoc = (l) => (l || "").replace(/\s*\(للتأكيد\)/g, "").replace(/\s*[–-]?\s*ابحث في الخريطة\s*/g, "").trim();
+  const noLoc = (r) => !cleanLoc(r.location);
   const mapUrl = (r) => "https://www.google.com/maps/search/" + encodeURIComponent(`${r.name} ${cleanLoc(r.location) || "عسير"}`);
   const pick = (r, keys) => Object.fromEntries(keys.map((k) => [k, r[k] ?? null]));
   const isMobile = () => matchMedia("(max-width:900px)").matches;
@@ -59,7 +59,14 @@
     }
     return {
       mode: "local",
-      async list() { return read(K_R); },
+      async list() {
+        const all = read(K_R);
+        // تنظيف المواقع القديمة مرة واحدة
+        if (all.some((r) => /للتأكيد|ابحث في الخريطة/.test(r.location || ""))) {
+          all.forEach((r) => (r.location = cleanLoc(r.location))); write(K_R, all);
+        }
+        return all;
+      },
       async insert(row) {
         const all = read(K_R); const now = new Date().toISOString();
         const rec = { delivered_qty: 0, receiver: "", delivered_at: null, notes: "", ...row, id: all.reduce((m, r) => Math.max(m, r.id), 0) + 1, created_at: now, updated_at: now };
@@ -81,7 +88,9 @@
 
   // الحفظ في قاعدة بيانات Vercel عبر /api
   async function api(path, opts = {}) {
-    const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json" }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const headers = { "Content-Type": "application/json" };
+    if (adminPin) headers["x-admin-pin"] = adminPin;
+    const res = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(data.message || "تعذّر الاتصال بالخادم"); e.status = res.status; e.code = data.error; throw e; }
     return data;
@@ -113,6 +122,34 @@
     return makeLocalStore();
   }
   let DB;
+
+  /* ---------------- وضع المسؤول ---------------- */
+  // المسؤول فقط يعدّل الكميات ويحذف الجهات ويستورد من Excel
+  let adminPin = sessionStorage.getItem("taq27_admin") || "";
+  const isAdmin = () => !!adminPin;
+  async function adminLogin() {
+    const pin = prompt("أدخل رمز المسؤول:");
+    if (!pin) return;
+    if (DB.mode === "online") {
+      try {
+        const res = await fetch("/api/admin", { headers: { "x-admin-pin": pin } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return toast(data.message || "الرمز غير صحيح", { err: true });
+      } catch (e) { return toast("تعذّر التحقق من الرمز", { err: true }); }
+    }
+    adminPin = pin; sessionStorage.setItem("taq27_admin", pin);
+    syncAdmin(); renderAll(); toast("تم الدخول كمسؤول ✓ — يمكنك الآن تعديل الكميات");
+  }
+  function adminLogout() {
+    adminPin = ""; sessionStorage.removeItem("taq27_admin");
+    syncAdmin(); renderAll(); toast("تم الخروج من وضع المسؤول");
+  }
+  function syncAdmin() {
+    document.documentElement.classList.toggle("admin", isAdmin());
+    $("#admin-toggle").innerHTML = `<svg class="i"><use href="#i-key"/></svg>${isAdmin() ? "الخروج من وضع المسؤول" : "دخول المسؤول (لتعديل الكميات)"}`;
+    $("#admin-badge").hidden = !isAdmin();
+    $("#import-open").hidden = !isAdmin();
+  }
 
   /* ---------------- الحالة ---------------- */
   const state = {
@@ -157,11 +194,11 @@
     const rows = state.rows, chips = [];
     const late = rows.filter((r) => r.status === "مؤجل").length;
     const noq = rows.filter((r) => !num(r.quantity)).length;
-    const chk = rows.filter((r) => locNeedsCheck(r) && !isDone(r)).length;
+    const chk = rows.filter((r) => noLoc(r) && !isDone(r)).length;
     if (rows.length && rows.every(isDone)) chips.push(`<span class="chip good">🎉 <b>اكتمل التوزيع</b> على كل الجهات</span>`);
     if (late) chips.push(`<button class="chip over" type="button" data-f="مؤجل"><b>${fmt(late)}</b> جهة مؤجلة</button>`);
+    if (chk) chips.push(`<button class="chip near" type="button" data-f="noloc"><b>${fmt(chk)}</b> جهة بدون موقع — أضِفه</button>`);
     if (noq) chips.push(`<button class="chip near" type="button" data-f="noqty"><b>${fmt(noq)}</b> جهة لم تُحدَّد كميتها</button>`);
-    if (chk) chips.push(`<button class="chip near" type="button" data-f="locchk"><b>${fmt(chk)}</b> موقع يحتاج تأكيد</button>`);
     $("#alerts").innerHTML = chips.join("");
   }
   $("#alerts").addEventListener("click", (e) => {
@@ -235,7 +272,7 @@
           <span><i style="background:var(--part)"></i>تسليم جزئي</span>
           <span><i style="background:var(--late)"></i>مؤجل</span>
           <span><i style="background:var(--paper)"></i>بانتظار التسليم</span>
-          <span>⚠︎ الموقع يحتاج تأكيد</span>
+          <span>📍 اضغط خانة الموقع لإضافته أو تعديله</span>
         </div>`;
       renderList();
     }
@@ -246,7 +283,7 @@
     const q = state.q.trim().toLowerCase();
     let list = scopeRows().filter((r) =>
       (!state.fStatus ||
-        (state.fStatus === "noqty" ? !num(r.quantity) : state.fStatus === "locchk" ? locNeedsCheck(r) : r.status === state.fStatus)) &&
+        (state.fStatus === "noqty" ? !num(r.quantity) : state.fStatus === "noloc" ? noLoc(r) : r.status === state.fStatus)) &&
       (!state.fLoc || cleanLoc(r.location) === state.fLoc) &&
       (!q || [r.name, r.location, r.receiver, r.notes, r.type].join(" ").toLowerCase().includes(q)));
     const { key, dir } = state.sort;
@@ -310,15 +347,12 @@
         <th class="c-h desk">#</th>
         ${thS("name", "اسم الجهة أو المستفيد", "c-name")}
         ${showCat ? thS("category", "الفئة", "c-cat desk") : ""}
-        ${thS("type", "النوع", "c-typ desk")}
-        ${thS("location", "الموقع", "c-loc desk")}
+        ${thS("location", "الموقع", "c-loc")}
         ${thS("quantity", "الكمية", "c-q")}
         ${thS("delivered_qty", "المسلَّم", "c-q")}
         ${thS("status", '<span class="only-d">حالة التسليم</span><span class="only-m">✓</span>', "c-st")}
-        <th class="c-rcv desk">المستلم</th>
         <th class="c-note desk">ملاحظات</th>
-        <th class="c-del desk"></th>
-        <th class="c-more mob"></th>
+        <th class="c-act desk"></th>
       </tr></thead>
       <tbody>${rows.map((r, i) => rowHTML(r, i, showCat)).join("")}</tbody></table>
       <button class="addbtn addline" type="button" data-add="${esc(group)}"><svg class="i"><use href="#i-plus"/></svg>إضافة جهة${group && group !== "بدون موقع" ? " في " + esc(group) : ""}</button>`;
@@ -327,30 +361,32 @@
   function rowHTML(r, i, showCat) {
     const cls = ST_CLASS[r.status] || "";
     const tick = isDone(r) ? "on" : r.status === "تم التسليم جزئيًا" ? "half" : "";
-    const sub = [locNeedsCheck(r) ? "⚠︎ " + (cleanLoc(r.location) || "الموقع") : cleanLoc(r.location), r.receiver].filter(Boolean).join(" · ");
+    const loc = cleanLoc(r.location);
+    const qty = isAdmin()
+      ? `<input class="cell amt num" data-f="quantity" type="number" min="0" inputmode="numeric" value="${num(r.quantity) || ""}" placeholder="٠" aria-label="الكمية">`
+      : `<span class="txt amt num" title="الكمية يحددها المسؤول">${num(r.quantity) ? fmt(r.quantity) : "—"}</span>`;
     return `<tr class="row ${cls}" data-id="${r.id}">
       <td class="h desk">${fmt(i + 1)}</td>
       <td>
         <input class="cell nm only-d" data-f="name" value="${esc(r.name)}" aria-label="اسم الجهة">
-        <button class="nmb only-m" type="button" data-open><b>${esc(r.name)}</b><small>${esc(sub || r.type || "")}</small></button>
+        <button class="nmb only-m" type="button" data-open><b>${esc(r.name)}</b>${r.notes ? `<small>${esc(r.notes)}</small>` : ""}</button>
       </td>
       ${showCat ? `<td class="desk"><span class="typ">${esc(r.category)}</span></td>` : ""}
-      <td class="desk"><input class="cell note" data-f="type" value="${esc(r.type)}" list="dl-type" aria-label="النوع"></td>
-      <td class="desk"><div class="loccell">
-        <input class="cell" data-f="location" value="${esc(r.location)}" list="dl-loc" aria-label="الموقع">
-        ${locNeedsCheck(r) ? '<span class="warnmark" title="الموقع يحتاج تأكيد">⚠︎</span>' : ""}
-        <a class="maplink" href="${mapUrl(r)}" target="_blank" rel="noopener" title="فتح في خرائط Google"><svg class="i"><use href="#i-pin"/></svg></a>
+      <td><div class="loccell ${loc ? "" : "empty-loc"}">
+        <input class="cell" data-f="location" value="${esc(loc)}" list="dl-loc" placeholder="＋ أضف الموقع" aria-label="الموقع">
+        ${loc ? `<a class="maplink only-d" href="${mapUrl(r)}" target="_blank" rel="noopener" title="فتح في خرائط Google"><svg class="i"><use href="#i-pin"/></svg></a>` : ""}
       </div></td>
-      <td><input class="cell amt num" data-f="quantity" type="number" min="0" inputmode="numeric" value="${num(r.quantity) || ""}" placeholder="٠" aria-label="الكمية"></td>
+      <td class="qcell">${qty}</td>
       <td><input class="cell amt dq num" data-f="delivered_qty" type="number" min="0" inputmode="numeric" value="${num(r.delivered_qty) || ""}" placeholder="٠" aria-label="المسلَّم"></td>
       <td class="st"><div class="stw">
         <button class="tick ${tick}" type="button" data-tick title="${isDone(r) ? "إلغاء التسليم" : "تم التسليم"}" aria-label="تم التسليم" aria-pressed="${isDone(r)}"><svg><use href="#i-check"/></svg></button>
         <select class="cell only-d" data-f="status" aria-label="حالة التسليم">${STATUSES.map((s) => `<option value="${s}" ${s === r.status ? "selected" : ""}>${ST_SHORT[s]}</option>`).join("")}</select>
       </div></td>
-      <td class="desk rcv"><input class="cell" data-f="receiver" value="${esc(r.receiver)}" placeholder="—" aria-label="المستلم"></td>
       <td class="desk"><input class="cell note" data-f="notes" value="${esc(r.notes)}" placeholder="—" aria-label="ملاحظات"></td>
-      <td class="desk del-c"><button class="del" type="button" data-del title="حذف" aria-label="حذف"><svg class="i"><use href="#i-del"/></svg></button></td>
-      <td class="mob"><button class="del more" type="button" data-open aria-label="التفاصيل"><svg class="i"><use href="#i-more"/></svg></button></td>
+      <td class="desk del-c"><div class="acts">
+        <button class="del" type="button" data-open title="التفاصيل (المستلم، التاريخ…)" aria-label="التفاصيل"><svg class="i"><use href="#i-edit"/></svg></button>
+        ${isAdmin() ? '<button class="del" type="button" data-del title="حذف" aria-label="حذف"><svg class="i"><use href="#i-del"/></svg></button>' : ""}
+      </div></td>
     </tr>`;
   }
 
@@ -571,11 +607,13 @@
   function openEdit(row, preset = {}) {
     state.editingId = row ? row.id : null;
     $("#ed-title").textContent = row ? "تفاصيل الجهة" : "إضافة جهة جديدة";
-    $("#ed-del").hidden = !row; $("#ed-map").hidden = !row;
+    $("#ed-del").hidden = !row || !isAdmin(); $("#ed-map").hidden = !row || noLoc(row);
+    form.elements.quantity.readOnly = !!row && !isAdmin();
+    $("#ed-qhint").hidden = !row || isAdmin();
     $("#ed-err").textContent = "";
     const cat = CATS.includes(state.tab) ? state.tab : "حكومي";
     const base = row || { category: cat, type: cat, quantity: "", delivered_qty: "", status: STATUSES[0], ...preset };
-    for (const f of FIELDS) if (form.elements[f]) form.elements[f].value = base[f] ?? "";
+    for (const f of FIELDS) if (form.elements[f]) form.elements[f].value = (f === "location" ? cleanLoc(base[f]) : base[f]) ?? "";
     setEdStatus(base.status || STATUSES[0]);
     if (row) $("#ed-map").href = mapUrl(row);
     mEdit.hidden = false;
@@ -586,11 +624,13 @@
     const d = {};
     for (const f of FIELDS) if (form.elements[f]) d[f] = form.elements[f].value.trim();
     d.status = state.edStatus;
+    if (!state.editingId) d.type = d.category;
     d.quantity = num(d.quantity); d.delivered_qty = num(d.delivered_qty); d.delivered_at = d.delivered_at || null;
     if (!d.name) { $("#ed-err").textContent = "اكتب اسم الجهة"; return form.elements.name.focus(); }
 
     if (state.editingId) {
       const prev = state.rows.find((r) => r.id === state.editingId);
+      if (!isAdmin()) d.quantity = num(prev.quantity);
       const changed = Object.fromEntries(Object.entries(d).filter(([k, v]) => String(v ?? "") !== String((NUMF.has(k) ? num(prev[k]) : prev[k]) ?? "")));
       mEdit.hidden = true;
       if (!Object.keys(changed).length) return;
@@ -663,6 +703,7 @@
     XLSX.writeFile(wb, `taqweem-2027-${today()}.xlsx`);
   });
 
+  $("#admin-toggle").addEventListener("click", () => { closeMenu(); isAdmin() ? adminLogout() : adminLogin(); });
   $("#import-open").addEventListener("click", () => { closeMenu(); $("#imp-msg").textContent = ""; $("#m-import").hidden = false; });
   $("#imp-file").addEventListener("change", async (e) => {
     const file = e.target.files[0]; e.target.value = ""; if (!file) return;
@@ -688,13 +729,19 @@
         }
       }
       if (!found.length) { msg.textContent = "لم أجد أوراق «حكومي» أو «خاص» أو «الموظفون والأفراد» في الملف."; return; }
-      const fresh = found.filter((f) => !state.rows.some((r) => r.name === f.name && r.category === f.category));
-      if (!fresh.length) { msg.textContent = `وجدت ${fmt(found.length)} جهة، وكلها موجودة مسبقاً.`; return; }
-      msg.textContent = `جارٍ إضافة ${fmt(fresh.length)} جهة…`;
+      const fresh = [], qUpd = [];
+      for (const f of found) {
+        const ex = state.rows.find((r) => r.name === f.name && r.category === f.category);
+        if (!ex) fresh.push(f);
+        else if (f.quantity && f.quantity !== num(ex.quantity)) qUpd.push([ex, f.quantity]);
+      }
+      if (!fresh.length && !qUpd.length) { msg.textContent = `وجدت ${fmt(found.length)} جهة، ولا يوجد جديد أو كميات مختلفة.`; return; }
+      msg.textContent = `جارٍ الحفظ…`;
       for (const f of fresh) state.rows.push(await DB.insert(prepNew(f)));
-      DB.log({ recipient: file.name, action: "استيراد من Excel", details: `${fresh.length} جهة جديدة` }).then(refreshLog);
+      for (const [ex, q] of qUpd) Object.assign(ex, await DB.update(ex.id, normalize({ quantity: q }, ex)));
+      DB.log({ recipient: file.name, action: "استيراد من Excel", details: `${fresh.length} جهة جديدة · ${qUpd.length} كمية محدَّثة` }).then(refreshLog);
       renderAll();
-      msg.textContent = `✓ أُضيفت ${fmt(fresh.length)} جهة جديدة، وتُجوهلت ${fmt(found.length - fresh.length)} موجودة مسبقاً.`;
+      msg.textContent = `✓ أُضيفت ${fmt(fresh.length)} جهة جديدة، وحُدِّثت كمية ${fmt(qUpd.length)} جهة.`;
     } catch (err) { console.error(err); msg.textContent = "تعذّر قراءة الملف: " + (err.message || err); }
   });
 
@@ -717,7 +764,7 @@
   }
 
   /* ---------------- البدء ---------------- */
-  applyScale(); syncMode();
+  applyScale(); syncMode(); syncAdmin();
   $("#orgName").textContent = CFG.ORG_NAME || "";
   $("#sheet").innerHTML = '<div class="empty">جارٍ التحميل…</div>';
   (async () => {

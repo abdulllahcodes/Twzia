@@ -1,5 +1,5 @@
 // /api/recipients — قائمة الجهات: عرض، إضافة، تعديل، حذف
-const { handler, clean, send, httpError } = require("../lib/db");
+const { handler, clean, send, httpError, isAdmin } = require("../lib/db");
 
 const COLS = "id, category, name, type, quantity, delivered_qty, status, location, receiver, to_char(delivered_at, 'YYYY-MM-DD') as delivered_at, notes, created_at, updated_at";
 
@@ -26,6 +26,12 @@ module.exports = handler(async ({ req, res, db, query, body }) => {
   if (req.method === "PATCH") {
     if (!id) throw httpError(400, "المعرّف مطلوب");
     const r = clean(await body());
+    if ("quantity" in r && !isAdmin(req)) {
+      // الكمية يحددها المسؤول فقط — نتجاهلها إن لم تتغير
+      const { rows: cur } = await db.query("select quantity from recipients where id = $1", [id]);
+      if (cur.length && Number(cur[0].quantity) !== r.quantity) throw httpError(403, "تعديل الكمية متاح للمسؤول فقط");
+      delete r.quantity;
+    }
     const keys = Object.keys(r);
     if (!keys.length) throw httpError(400, "لا توجد تغييرات");
     const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(", ");
@@ -39,6 +45,7 @@ module.exports = handler(async ({ req, res, db, query, body }) => {
 
   if (req.method === "DELETE") {
     if (!id) throw httpError(400, "المعرّف مطلوب");
+    if (!isAdmin(req)) throw httpError(403, "الحذف متاح للمسؤول فقط");
     await db.query("delete from recipients where id = $1", [id]);
     return send(res, 200, { ok: true });
   }
