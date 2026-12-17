@@ -36,7 +36,11 @@
   const isDone = (r) => r.status === "تم التسليم";
   const cleanLoc = (l) => (l || "").replace(/\s*\(للتأكيد\)/g, "").replace(/\s*[–-]?\s*ابحث في الخريطة\s*/g, "").trim();
   const noLoc = (r) => !cleanLoc(r.location);
-  const mapUrl = (r) => "https://www.google.com/maps/search/" + encodeURIComponent(`${r.name} ${cleanLoc(r.location) || "عسير"}`);
+  // رابط ملصوق من خرائط Google يُستخدم كما هو؛ وإلا نفتح الاتجاهات إلى «اسم الجهة، الموقع»
+  const isLink = (l) => /^https?:\/\//i.test((l || "").trim());
+  const locKey = (r) => (isLink(r.location) ? "موقع محدد بالرابط" : cleanLoc(r.location));
+  const mapUrl = (r) => isLink(r.location) ? r.location.trim()
+    : "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(`${r.name}، ${cleanLoc(r.location) || "منطقة عسير"}`);
   const pick = (r, keys) => Object.fromEntries(keys.map((k) => [k, r[k] ?? null]));
   const isMobile = () => matchMedia("(max-width:900px)").matches;
   const pref = {
@@ -255,7 +259,7 @@
     if (state.tab === "stats") sh.innerHTML = statsHTML();
     else if (state.tab === "log") sh.innerHTML = logHTML();
     else {
-      const locs = [...new Set(scopeRows().map((r) => cleanLoc(r.location)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+      const locs = [...new Set(scopeRows().map(locKey).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
       sh.innerHTML = `
         <div class="stick"><div class="fbar">
           <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="بحث بالاسم أو الموقع أو المستلم…" value="${esc(state.q)}"></label>
@@ -284,7 +288,7 @@
     let list = scopeRows().filter((r) =>
       (!state.fStatus ||
         (state.fStatus === "noqty" ? !num(r.quantity) : state.fStatus === "noloc" ? noLoc(r) : r.status === state.fStatus)) &&
-      (!state.fLoc || cleanLoc(r.location) === state.fLoc) &&
+      (!state.fLoc || locKey(r) === state.fLoc) &&
       (!q || [r.name, r.location, r.receiver, r.notes, r.type].join(" ").toLowerCase().includes(q)));
     const { key, dir } = state.sort;
     if (key) {
@@ -312,7 +316,7 @@
     if (state.mode === "grouped") {
       const groups = new Map();
       for (const r of list) {
-        const k = cleanLoc(r.location) || "بدون موقع";
+        const k = locKey(r) || "بدون موقع";
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(r);
       }
@@ -372,10 +376,7 @@
         <button class="nmb only-m" type="button" data-open><b>${esc(r.name)}</b>${r.notes ? `<small>${esc(r.notes)}</small>` : ""}</button>
       </td>
       ${showCat ? `<td class="desk"><span class="typ">${esc(r.category)}</span></td>` : ""}
-      <td><div class="loccell ${loc ? "" : "empty-loc"}">
-        <input class="cell" data-f="location" value="${esc(loc)}" list="dl-loc" placeholder="＋ أضف الموقع" aria-label="الموقع">
-        ${loc ? `<a class="maplink only-d" href="${mapUrl(r)}" target="_blank" rel="noopener" title="فتح في خرائط Google"><svg class="i"><use href="#i-pin"/></svg></a>` : ""}
-      </div></td>
+      <td class="lc">${locCell(r, loc)}</td>
       <td class="qcell">${qty}</td>
       <td><input class="cell amt dq num" data-f="delivered_qty" type="number" min="0" inputmode="numeric" value="${num(r.delivered_qty) || ""}" placeholder="٠" aria-label="المسلَّم"></td>
       <td class="st"><div class="stw">
@@ -390,6 +391,19 @@
     </tr>`;
   }
 
+  // خانة الموقع: إن وُجد فالنقر يفتح الاتجاهات في خرائط Google، وإلا خانة لإضافته
+  function locCell(r, loc, editing = false) {
+    if (!loc || editing) {
+      return `<div class="loccell ${loc ? "" : "empty-loc"}">
+        <input class="cell" data-f="location" value="${esc(loc)}" list="dl-loc" placeholder="＋ أضف الموقع" aria-label="الموقع"></div>`;
+    }
+    return `<div class="loccell">
+      <a class="locgo" href="${esc(mapUrl(r))}" target="_blank" rel="noopener" title="اذهب إلى الموقع في خرائط Google">
+        <svg class="i"><use href="#i-pin"/></svg><span>${esc(isLink(loc) ? "موقع محدد" : loc)}</span></a>
+      <button class="locedit" type="button" data-editloc title="تعديل الموقع" aria-label="تعديل الموقع"><svg class="i"><use href="#i-edit"/></svg></button>
+    </div>`;
+  }
+
   /* ---------------- الإحصائيات والسجل ---------------- */
   function statLine(label, list, attrs = "", cls = "row") {
     const done = list.filter(isDone).length, p = pct(done, list.length);
@@ -402,7 +416,7 @@
   function statsHTML() {
     const rows = state.rows;
     const byLoc = new Map();
-    for (const r of rows) { const k = cleanLoc(r.location) || "بدون موقع"; if (!byLoc.has(k)) byLoc.set(k, []); byLoc.get(k).push(r); }
+    for (const r of rows) { const k = locKey(r) || "بدون موقع"; if (!byLoc.has(k)) byLoc.set(k, []); byLoc.get(k).push(r); }
     return `<div class="stats">
       <section class="blk"><h2>حسب الفئة</h2><table>${statHead("الفئة")}<tbody>
         ${CATS.map((c) => statLine(TABS.find((t) => t.id === c).label, rows.filter((r) => r.category === c), `data-go="${c}"`)).join("")}
@@ -499,7 +513,7 @@
   }
 
   async function deliverGroup(g) {
-    const list = filtered().filter((r) => (cleanLoc(r.location) || "بدون موقع") === g && !isDone(r));
+    const list = filtered().filter((r) => (locKey(r) || "بدون موقع") === g && !isDone(r));
     if (!list.length || !confirm(`تسجيل تسليم ${list.length} جهة في «${g}» بالكامل؟`)) return;
     const before = list.map((r) => ({ id: r.id, ...pick(r, ["status", "delivered_qty", "delivered_at"]) }));
     try {
@@ -570,6 +584,13 @@
       return;
     }
     if (t.closest("[data-open]") && row) return openEdit(row);
+    if (t.closest("[data-editloc]") && row) {
+      const td = t.closest("td.lc");
+      td.innerHTML = locCell(row, cleanLoc(row.location), true);
+      const inp = $("input", td); inp.focus(); inp.select();
+      inp.addEventListener("blur", () => setTimeout(() => { if (inp.isConnected && inp.value.trim() === cleanLoc(row.location)) td.innerHTML = locCell(row, cleanLoc(row.location)); }, 150), { once: true });
+      return;
+    }
     const add = t.closest("[data-add]");
     if (add) return openEdit(null, { location: add.dataset.add && add.dataset.add !== "بدون موقع" ? add.dataset.add : "" });
     const all = t.closest("[data-all]");

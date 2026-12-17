@@ -144,6 +144,14 @@ input.cell::placeholder{color:color-mix(in srgb,var(--muted) 55%,transparent)}
 input.cell.nm{font-weight:500}
 .loccell{display:flex;align-items:center;height:100%}
 .loccell input{flex:1}
+.locgo{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:5px;padding:0 8px;color:var(--link);text-decoration:none;font-weight:500}
+.locgo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--link) 35%,transparent);text-underline-offset:3px}
+.locgo svg{color:var(--link)}
+.locgo:hover{background:color-mix(in srgb,var(--link) 7%,transparent)}
+.locedit{border:0;background:transparent;color:var(--muted);width:26px;height:100%;display:grid;place-items:center;padding:0;opacity:.35;flex:none}
+.locedit svg{width:.9em;height:.9em}
+tr.row:hover .locedit,.locedit:focus{opacity:1}
+.locedit:hover{color:var(--accent)}
 .maplink{display:grid;place-items:center;width:26px;height:100%;color:var(--muted);flex:none;opacity:.55}
 .maplink:hover{color:var(--accent);opacity:1}
 .warnmark{color:var(--warn);font-size:.8em;padding-inline-end:4px;flex:none}
@@ -295,6 +303,9 @@ input[type=date]{direction:ltr;text-align:right}
   th.mob,td.mob{display:table-cell}
   .c-name{width:34%} .c-loc{width:auto} .c-q{width:13%} .c-st{width:44px}
   .loccell input{font-size:.86em;padding:0 5px}
+  .locgo{padding:0 4px;gap:3px;font-size:.88em}
+  .locgo svg{width:1em;height:1em}
+  .locedit{width:22px;opacity:.5}
   td input.cell.amt,td .txt.amt{padding:0 2px}
   td.st{padding:0;text-align:center}
   .stw{justify-content:center}
@@ -325,7 +336,7 @@ input[type=date]{direction:ltr;text-align:right}
 @media print{
   html,body{height:auto;overflow:visible;background:#fff;font-size:11px}
   .app{height:auto;display:block;padding:0}
-  .seg,.menu-w,.fab,.tabs,.alerts,.fbar,.c-act,td.del-c,.addline,.toast,.conn,.maplink,.c-more,td.mob{display:none!important}
+  .seg,.menu-w,.fab,.tabs,.alerts,.fbar,.c-act,td.del-c,.addline,.toast,.conn,.locedit,.c-more,td.mob{display:none!important}
   .sheet{overflow:visible;border:0;padding:0}
   .stick{position:static}
   .sum{margin-bottom:10px}
