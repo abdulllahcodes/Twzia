@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>متابعة توزيع تقويم 2027</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">27</div>
+      <div>
+        <h1>دفتر توزيع تقويم 2027م</h1>
+        <p id="orgName"></p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="connBadge" class="badge-conn">...</span>
+      <button class="btn ghost" id="btnPrint" title="طباعة">🖨️ طباعة</button>
+      <button class="btn ghost" id="btnExport">⬇️ تصدير Excel</button>
+      <button class="btn primary" id="btnAdd">＋ إضافة جهة</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- بطاقات الملخص -->
+    <section class="cards" id="cards"></section>
+
+    <!-- الإحصائيات حسب الفئة -->
+    <section class="panel stats-panel">
+      <div class="panel-head">
+        <h2>الإحصائيات حسب الفئة</h2>
+        <div class="progress-legend" id="statusLegend"></div>
+      </div>
+      <div class="status-bar" id="statusBar"></div>
+      <div class="table-wrap">
+        <table class="stats-table" id="statsTable"></table>
+      </div>
+    </section>
+
+    <!-- التبويبات -->
+    <nav class="tabs" id="tabs">
+      <button data-tab="all" class="active">الكل <span></span></button>
+      <button data-tab="حكومي">حكومي <span></span></button>
+      <button data-tab="خاص">خاص <span></span></button>
+      <button data-tab="أفراد">الموظفون والأفراد <span></span></button>
+      <button data-tab="log">سجل العمليات</button>
+    </nav>
+
+    <section class="panel" id="listPanel">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="🔍 ابحث باسم الجهة أو الموقع أو المستلم..." />
+        <select id="fStatus"><option value="">كل الحالات</option></select>
+        <select id="fLocation"><option value="">كل المواقع</option></select>
+        <select id="fType"><option value="">كل الأنواع</option></select>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="dataTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>اسم الجهة أو المستفيد</th>
+              <th>النوع</th>
+              <th>الموقع</th>
+              <th>الكمية</th>
+              <th>المسلَّم</th>
+              <th>حالة التسليم</th>
+              <th>المستلم / التاريخ</th>
+              <th class="no-print"></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="empty" hidden>لا توجد نتائج مطابقة</div>
+      </div>
+    </section>
+
+    <section class="panel" id="logPanel" hidden>
+      <div class="panel-head"><h2>سجل العمليات</h2><small>آخر 300 عملية</small></div>
+      <ul class="log" id="logList"></ul>
+    </section>
+  </main>
+
+  <!-- نافذة الإضافة والتعديل -->
+  <dialog id="dlg">
+    <form id="frm" method="dialog">
+      <h3 id="dlgTitle">إضافة جهة</h3>
+      <div class="grid">
+        <label class="full">اسم الجهة أو المستفيد *
+          <input name="name" required />
+        </label>
+        <label>الفئة *
+          <select name="category" required>
+            <option>حكومي</option><option>خاص</option><option>أفراد</option>
+          </select>
+        </label>
+        <label>النوع
+          <input name="type" list="typeList" placeholder="مثال: حكومي، غير ربحي، موظف" />
+          <datalist id="typeList"></datalist>
+        </label>
+        <label>الكمية المخططة
+          <input name="quantity" type="number" min="0" value="0" />
+        </label>
+        <label>الكمية المسلَّمة
+          <input name="delivered_qty" type="number" min="0" value="0" />
+        </label>
+        <label>حالة التسليم
+          <select name="status" id="frmStatus"></select>
+        </label>
+        <label>تاريخ التسليم
+          <input name="delivered_at" type="date" />
+        </label>
+        <label>الموقع
+          <input name="location" list="locList" placeholder="مثال: أبها" />
+          <datalist id="locList"></datalist>
+        </label>
+        <label>اسم المستلم
+          <input name="receiver" placeholder="من استلم التقاويم" />
+        </label>
+        <label class="full">ملاحظات
+          <textarea name="notes" rows="2"></textarea>
+        </label>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn danger" id="btnDelete">حذف</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="btnCancel">إلغاء</button>
+        <button type="submit" class="btn primary">حفظ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="seed.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
